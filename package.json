@@ -12,6 +12,7 @@
     "emulators": "firebase emulators:start --project demo-jt-express",
     "seed:emulator": "node scripts/seed-emulator.mjs",
     "import:content": "node --env-file-if-exists=.env.local scripts/import-content.mjs",
+    "test:search": "node --no-warnings scripts/coverage-search.test.ts",
     "deploy": "npm run build && firebase deploy"
   },
   "dependencies": {

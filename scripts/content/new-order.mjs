@@ -46,7 +46,7 @@ export const newOrderProcedures = [
       t('بنسأل العميل على الشحن هيكون من محافظة إيه لمحافظة إيه.'),
       t('لازم نتأكد الأول إن العنوان مخدوم سواء كان عنوان الراسل أو المستلم، قبل تسجيل الأوردر لتجنب أي مشاكل بعد كده.'),
     ],
-    note: t('تقدر تراجع الأماكن غير المخدومة من لينك [Remote Areas](https://jtexpress.sg.feishu.cn/sheets/Hwbistx1IhopSCtZulklQ7odgDe?sheet=Jrd1jI).'),
+    note: t('اكتب اسم المنطقة في [تغطية المناطق](/coverage) وهتعرف على طول لو مخدومة، أو راجع شيت [Remote Areas](https://jtexpress.sg.feishu.cn/sheets/Hwbistx1IhopSCtZulklQ7odgDe?sheet=Jrd1jI).'),
   },
   {
     id: 'cost-timing',

@@ -8,7 +8,7 @@ import { isLatin, matches } from '@/features/guides/search'
 import type { LocalizedText } from '@/features/guides/types'
 import { useGuideCollection } from '@/features/guides/useGuideCollection'
 import { useLocalized } from '@/features/guides/useLocalized'
-import { CalculatorIcon } from '@/components/icons/GuideIcons'
+import { CalculatorIcon, MapPinIcon } from '@/components/icons/GuideIcons'
 import { checkItem } from '@/features/new-order/prohibited'
 import { Highlight } from '@/features/tickets/Highlight'
 
@@ -16,7 +16,7 @@ type Props = { open: boolean; initialQuery: string; onClose: () => void }
 
 type Result = {
   id: string
-  group: 'prohibited' | 'sections' | 'tickets' | 'financial' | 'newOrder'
+  group: 'prohibited' | 'coverage' | 'sections' | 'tickets' | 'financial' | 'newOrder'
   title: string
   meta?: string
   icon: string | React.ReactNode
@@ -42,6 +42,17 @@ function Palette({ initialQuery, onClose }: Omit<Props, 'open'>) {
   const { data: inquiries } = useGuideCollection('financialInquiries')
   const { data: orderSteps } = useGuideCollection('newOrderProcedures')
 
+  // The remote-areas index (~130 KB) loads only once someone actually types.
+  const [coverage, setCoverage] = useState<typeof import('@/features/coverage/areaSearch.ts') | null>(null)
+  useEffect(() => {
+    if (coverage || query.trim().length < 2) return
+    let alive = true
+    import('@/features/coverage/areaSearch.ts').then((m) => alive && setCoverage(m))
+    return () => {
+      alive = false
+    }
+  }, [coverage, query])
+
   const results = useMemo<Result[]>(() => {
     const sections: Result[] = GUIDE_SECTIONS.filter((s) => matches(`${t(`sections.${s.key}.title`)} ${t(`sections.${s.key}.short`)}`, query)).map((s) => ({
       id: `section-${s.slug}`,
@@ -51,6 +62,9 @@ function Palette({ initialQuery, onClose }: Omit<Props, 'open'>) {
       icon: <s.Icon className="size-5" />,
       to: `/guides/${s.slug}`,
     }))
+    if (matches(`${t('coverage.title')} ${t('coverage.searchKeywords')}`, query)) {
+      sections.push({ id: 'section-coverage', group: 'sections', title: t('coverage.title'), meta: t('coverage.short'), icon: <MapPinIcon className="size-5" />, to: '/coverage' })
+    }
     if (matches(`${t('rates.title')} ${t('rates.searchKeywords')}`, query)) {
       sections.push({ id: 'section-rates', group: 'sections', title: t('rates.title'), meta: t('rates.short'), icon: <CalculatorIcon className="size-5" />, to: '/rates' })
     }
@@ -101,8 +115,24 @@ function Palette({ initialQuery, onClose }: Omit<Props, 'open'>) {
           }))
         : []
 
-    return [...prohibited, ...sections, ...tickets.slice(0, query ? 40 : 6), ...financial.slice(0, query ? 20 : 4), ...steps.slice(0, query ? 20 : 3)]
-  }, [data, inquiries, orderSteps, query, t, l])
+    // "Is this area served?" — only exact area hits, so a word inside another cell doesn't look like a verdict.
+    const areaHits: Result[] = coverage
+      ? coverage
+          .searchAreas(query, 5)
+          .matches.filter((m) => m.kind === 'exact')
+          .slice(0, 3)
+          .map((m) => ({
+            id: `area-${m.info.row}`,
+            group: 'coverage' as const,
+            title: `${m.info.mode === 'limited' ? '🕒' : '⛔'} ${m.info.area}`,
+            meta: m.info.mode === 'limited' ? t('coverage.badgeLimited') : t('coverage.badgeNoDelivery'),
+            icon: <MapPinIcon className="size-5" />,
+            to: `/coverage?q=${encodeURIComponent(m.info.area)}`,
+          }))
+      : []
+
+    return [...prohibited, ...areaHits, ...sections, ...tickets.slice(0, query ? 40 : 6), ...financial.slice(0, query ? 20 : 4), ...steps.slice(0, query ? 20 : 3)]
+  }, [data, inquiries, orderSteps, coverage, query, t, l])
 
   const safeActive = Math.min(active, Math.max(results.length - 1, 0))
 

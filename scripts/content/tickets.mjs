@@ -137,7 +137,7 @@ export const ticketCategories = [
         id: 'courier-refused',
         title: t('Courier Refused to Deliver the Order & Courier Refused to Pick up the Order'),
         whenToUse: t('لما العميل يوضح إن المندوب رفض تسليم / إستلام الشحنة.'),
-        note: t('لازم نفهم من العميل ايه اللي حصل بالظبط ونتأكد هو عنوانه مخدوم ولا لأ من لينك الأماكن المحظورة [Remote Areas](https://jtexpress.sg.feishu.cn/sheets/Hwbistx1IhopSCtZulklQ7odgDe?sheet=Jrd1jI).'),
+        note: t('لازم نفهم من العميل ايه اللي حصل بالظبط ونتأكد هو عنوانه مخدوم ولا لأ من [تغطية المناطق](/coverage) أو من لينك الأماكن المحظورة [Remote Areas](https://jtexpress.sg.feishu.cn/sheets/Hwbistx1IhopSCtZulklQ7odgDe?sheet=Jrd1jI).'),
       },
       {
         id: 'return-wrong-shipment-cod',

@@ -27,6 +27,13 @@ export const CoinsIcon: IconComponent = (p) => (
   </svg>
 )
 
+export const MapPinIcon: IconComponent = (p) => (
+  <svg {...base} {...p}>
+    <path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21Z" />
+    <circle cx="12" cy="9.5" r="2.5" />
+  </svg>
+)
+
 export const CalculatorIcon: IconComponent = (p) => (
   <svg {...base} {...p}>
     <rect x="4" y="2.5" width="16" height="19" rx="3" />
