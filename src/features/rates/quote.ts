@@ -5,7 +5,7 @@ export const LIMITS = {
   maxActualKg: 30,
   maxVolumetricKg: 50,
   maxSideCm: 100,
-  volumetricDivisor: 5000,
+  volumetricDivisor: 8000,
   /** "Additional Kilo up to 49 KG" → 1st kilo + 49. */
   maxChargeableKg: 50,
 } as const
