@@ -1,3 +1,4 @@
+import { SHIPPING_RULES } from '../new-order/rules.ts'
 import { ADDITIONAL_KILO, DELIVERY_DAYS, FIRST_KILO, GOVERNORATES, type Governorate, type ToZone, type ZoneId } from './rateTable.ts'
 
 /** Limits from the sheet's notes (A18:A21). */
@@ -5,7 +6,7 @@ export const LIMITS = {
   maxActualKg: 30,
   maxVolumetricKg: 50,
   maxSideCm: 100,
-  volumetricDivisor: 8000,
+  volumetricDivisor: SHIPPING_RULES.volumetricDivisor,
   /** "Additional Kilo up to 49 KG" → 1st kilo + 49. */
   maxChargeableKg: 50,
 } as const

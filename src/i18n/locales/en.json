@@ -253,7 +253,7 @@
     },
     "notes": {
       "n1": "Maximum actual weight per shipment is 30 kg.",
-      "n2": "Volumetric weight = (length × width × height) ÷ 5000.",
+      "n2": "Volumetric weight = (length × width × height) ÷ 8000.",
       "n3": "No side may exceed 100 cm, and maximum volumetric weight is 50 kg.",
       "n4": "Weight is rounded up to a whole kilo (e.g. 5.4 kg = 6 kg) and charged on the larger of actual and volumetric weight."
     }

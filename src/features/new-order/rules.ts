@@ -1,6 +1,6 @@
 /** Business limits for new orders (source: customer service guide + service terms). */
 export const SHIPPING_RULES = {
-  volumetricDivisor: 5000,
+  volumetricDivisor: 8000,
   maxSideCm: 100,
   maxActualKg: 30,
   maxVolumetricKg: 50,
