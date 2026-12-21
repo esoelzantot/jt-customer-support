@@ -3,14 +3,12 @@
  * Columns: A Agency · B BR Name · C Zone (area) · D Nearest Pickup Point · E–K serving days (Sat→Fri, 1 = yes).
  * Cleaned only: whitespace collapsed, "IS Port Said BR" → "IS-Port Said BR". Regenerate from the sheet on updates.
  * An area that is NOT in this list is served normally.
+ * Used until an admin publishes a sheet from the dashboard, and as a fallback if Firestore can't be reached.
  */
 
-export type DayKey = 'sat' | 'sun' | 'mon' | 'tue' | 'wed' | 'thu' | 'fri'
-export type AgencyKey = 'cairo' | 'west' | 'east' | 'asyut' | 'giza'
-export type RemoteAreaRow = { row: number; agency: AgencyKey; branch: string; area: string; pickup: string; days: DayKey[] }
+import type { RemoteAreaRow } from './types.ts'
 
 export const SHEET_VERSION = "2025.05-27"
-export const BRANCH_CODES = ["AL-Agamy BR", "AL-Matrouh BR", "AS-Aswan DC", "AS-Asyut DC", "AS-Kharga BR", "AS-Qena DC", "AS-Red Sea BR", "AS-Sohag DC", "AS-luxor DC", "BE-Abu Elmatamier BR", "BE-Etay Elbaroud BR", "BE-Kafr Al-Sheikh DC", "BS-Beni Suef DC", "BS-Faiyum DC", "BS-Minya DC", "CA-Badr BR", "CA-Moassa BR", "GI-Obour BR", "GI-Qalyup BR", "GI-Tokh BR", "IS-El Tor BR", "IS-Ismailia DC", "IS-Port Said BR", "IS-Suez DC", "MA-Damietta BR", "MA-Minet elnasr BR", "SH-Fakous BR", "TA-Sadate BR", "kom ombo BR"] as const
 
 export const REMOTE_AREAS: RemoteAreaRow[] = [
   {"row": 3, "agency": "cairo", "branch": "CA-Badr BR", "area": "العاصمه الاداريه", "pickup": "تخدم في الأيام المحددة فقط", "days": ["sun", "tue", "thu"]},

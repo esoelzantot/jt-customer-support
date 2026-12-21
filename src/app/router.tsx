@@ -28,6 +28,7 @@ export const router = createBrowserRouter([
         lazy: async () => ({ Component: (await admin()).AdminLayout }),
         children: [
           { index: true, lazy: async () => ({ Component: (await admin()).AdminDashboard }) },
+          { path: 'coverage', lazy: async () => ({ Component: (await admin()).AdminCoveragePage }) },
           { path: ':section', lazy: async () => ({ Component: (await admin()).AdminCollectionPage }) },
         ],
       },

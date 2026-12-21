@@ -1,12 +1,12 @@
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'motion/react'
 import { Link, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import rabbitUrl from '@/assets/brand/mascot-rabbit.png'
 import { MapPinIcon } from '@/components/icons/GuideIcons'
-import { AREAS, searchAreas } from './areaSearch.ts'
+import { Spinner } from '@/components/ui/Spinner'
 import { BranchBrowser } from './BranchBrowser.tsx'
-import { BRANCH_CODES, SHEET_VERSION } from './remoteAreas.ts'
+import { useCoverage } from './coverageStore.ts'
 import { Verdict } from './Verdict.tsx'
 
 const EXAMPLES = ['توشكي', 'سيوة', 'العاصمة الإدارية', 'عيون موسى', 'اطسا', 'المعادي']
@@ -21,11 +21,23 @@ function useRotatingPlaceholder(items: string[], ms = 2600) {
   return items[i]
 }
 
+/** The value once typing pauses, so a half-typed name is never declared "served". */
+function useSettled(value: string, ms: number) {
+  const [settled, setSettled] = useState(value)
+  useEffect(() => {
+    const id = window.setTimeout(() => setSettled(value), ms)
+    return () => window.clearTimeout(id)
+  }, [value, ms])
+  return settled
+}
+
 export function CoveragePage() {
   const { t } = useTranslation()
   const [params, setParams] = useSearchParams()
   const query = params.get('q') ?? ''
-  const deferred = useDeferredValue(query)
+  const settled = useSettled(query, 220)
+  const coverage = useCoverage()
+  const index = coverage.status === 'ready' ? coverage.index : null
   const inputRef = useRef<HTMLInputElement>(null)
   const resultRef = useRef<HTMLDivElement>(null)
   const example = useRotatingPlaceholder(EXAMPLES)
@@ -47,8 +59,8 @@ export function CoveragePage() {
     window.setTimeout(() => resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60)
   }
 
-  const result = useMemo(() => searchAreas(deferred), [deferred])
-  const limitedCount = useMemo(() => AREAS.filter((a) => a.mode === 'limited').length, [])
+  const result = useMemo(() => index?.search(settled) ?? null, [index, settled])
+  const limitedCount = useMemo(() => index?.areas.filter((a) => a.mode === 'limited').length ?? 0, [index])
 
   return (
     <>
@@ -122,13 +134,13 @@ export function CoveragePage() {
         {/* Stats */}
         <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {[
-            { n: AREAS.length, label: t('coverage.stats.areas') },
-            { n: BRANCH_CODES.length, label: t('coverage.stats.branches') },
-            { n: limitedCount, label: t('coverage.stats.limited') },
-            { n: SHEET_VERSION.replace(/\./g, '-'), label: t('coverage.stats.version') },
+            { n: index?.areas.length ?? '…', label: t('coverage.stats.areas') },
+            { n: index?.branches.length ?? '…', label: t('coverage.stats.branches') },
+            { n: index ? limitedCount : '…', label: t('coverage.stats.limited') },
+            { n: coverage.status === 'ready' ? coverage.label.replace(/\./g, '-') : '…', label: t('coverage.stats.version') },
           ].map((s) => (
             <li key={s.label} className="rounded-2xl bg-white p-4 ring-1 ring-line">
-              <p className="text-display text-2xl text-brand-600" dir="ltr">{s.n}</p>
+              <p className="text-display truncate text-2xl text-brand-600 rtl:text-right" dir="ltr" title={String(s.n)}>{s.n}</p>
               <p className="mt-0.5 text-sm text-ink-500">{s.label}</p>
             </li>
           ))}
@@ -136,14 +148,19 @@ export function CoveragePage() {
 
         {/* Verdict */}
         <section ref={resultRef} aria-live="polite" className="scroll-mt-28">
-          <Verdict result={result} onPick={pick} />
+          {coverage.status === 'ready' && coverage.unconfirmed && (
+            <p role="status" className="mb-4 rounded-2xl bg-amber-100 px-4 py-3 font-semibold text-amber-950">
+              {t('coverage.unconfirmed')}
+            </p>
+          )}
+          {result ? <Verdict result={result} onPick={pick} /> : <Spinner />}
         </section>
 
         {/* Browse */}
         <section aria-labelledby="browse-title">
           <h2 id="browse-title" className="text-2xl font-bold">{t('coverage.browseTitle')}</h2>
           <p className="mt-1 mb-5 text-ink-500">{t('coverage.browseHint')}</p>
-          <BranchBrowser onPick={pick} />
+          {index && <BranchBrowser areas={index.areas} onPick={pick} />}
         </section>
       </div>
     </>

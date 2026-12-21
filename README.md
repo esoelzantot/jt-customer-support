@@ -16,6 +16,9 @@ npm run dev
 | `npm run build` | Type-check + production build to `dist/` |
 | `npm run lint` | Oxlint |
 | `npm run emulators` | Firebase emulators (Auth, Firestore, Storage, Hosting) — needs `firebase-tools` |
+| `npm run test:search` / `test:sheet` | Coverage search, and Excel import + diff |
+| `npm run test:rules` | Coverage security rules (emulators must be running) |
+| `npm run bench:search` | How well the coverage search copes with misspellings |
 | `npm run deploy` | Build and deploy to Firebase Hosting |
 
 ## Structure

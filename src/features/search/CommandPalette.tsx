@@ -9,6 +9,8 @@ import type { LocalizedText } from '@/features/guides/types'
 import { useGuideCollection } from '@/features/guides/useGuideCollection'
 import { useLocalized } from '@/features/guides/useLocalized'
 import { CalculatorIcon, MapPinIcon } from '@/components/icons/GuideIcons'
+import type { CoverageIndex } from '@/features/coverage/areaSearch.ts'
+import { branchName } from '@/features/coverage/branches.ts'
 import { checkItem } from '@/features/new-order/prohibited'
 import { Highlight } from '@/features/tickets/Highlight'
 
@@ -42,16 +44,21 @@ function Palette({ initialQuery, onClose }: Omit<Props, 'open'>) {
   const { data: inquiries } = useGuideCollection('financialInquiries')
   const { data: orderSteps } = useGuideCollection('newOrderProcedures')
 
-  // The remote-areas index (~130 KB) loads only once someone actually types.
-  const [coverage, setCoverage] = useState<typeof import('@/features/coverage/areaSearch.ts') | null>(null)
+  // The remote-areas list and its search engine load only once someone actually types.
+  const [wantsCoverage, setWantsCoverage] = useState(initialQuery.trim().length > 1)
+  const [coverage, setCoverage] = useState<CoverageIndex | null>(null)
   useEffect(() => {
-    if (coverage || query.trim().length < 2) return
+    if (!wantsCoverage) return
     let alive = true
-    import('@/features/coverage/areaSearch.ts').then((m) => alive && setCoverage(m))
+    let stop: (() => void) | undefined
+    void import('@/features/coverage/coverageStore.ts').then((m) => {
+      if (alive) stop = m.watchCoverage((s) => setCoverage(s.status === 'ready' ? s.index : null))
+    })
     return () => {
       alive = false
+      stop?.()
     }
-  }, [coverage, query])
+  }, [wantsCoverage])
 
   const results = useMemo<Result[]>(() => {
     const sections: Result[] = GUIDE_SECTIONS.filter((s) => matches(`${t(`sections.${s.key}.title`)} ${t(`sections.${s.key}.short`)}`, query)).map((s) => ({
@@ -118,14 +125,14 @@ function Palette({ initialQuery, onClose }: Omit<Props, 'open'>) {
     // "Is this area served?" — only exact area hits, so a word inside another cell doesn't look like a verdict.
     const areaHits: Result[] = coverage
       ? coverage
-          .searchAreas(query, 5)
+          .search(query)
           .matches.filter((m) => m.kind === 'exact')
           .slice(0, 3)
           .map((m) => ({
             id: `area-${m.info.row}`,
             group: 'coverage' as const,
             title: `${m.info.mode === 'limited' ? '🕒' : '⛔'} ${m.info.area}`,
-            meta: m.info.mode === 'limited' ? t('coverage.badgeLimited') : t('coverage.badgeNoDelivery'),
+            meta: `${m.info.mode === 'limited' ? t('coverage.badgeLimited') : t('coverage.badgeNoDelivery')} · ${branchName(m.info.branch)}`,
             icon: <MapPinIcon className="size-5" />,
             to: `/coverage?q=${encodeURIComponent(m.info.area)}`,
           }))
@@ -206,6 +213,7 @@ function Palette({ initialQuery, onClose }: Omit<Props, 'open'>) {
             value={query}
             onChange={(e) => {
               setQuery(e.target.value)
+              if (e.target.value.trim().length > 1) setWantsCoverage(true)
               setActive(0)
             }}
             onKeyDown={onKeyDown}

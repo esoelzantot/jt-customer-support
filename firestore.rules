@@ -40,6 +40,29 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // Coverage (remote areas). Visitors read the pointer and the chunks it names; only admins see the history.
+    function isCoverageMeta(d) {
+      return d.versionId is string && d.versionId.size() > 0
+        && d.revision is int && d.revision > 0
+        && d.label is string && d.label.size() <= 200
+        && d.rowCount is int && d.rowCount > 0
+        && d.chunkCount is int && d.chunkCount > 0;
+    }
+    match /coverage/current {
+      allow get: if true;
+      allow create, update: if isAdmin() && isCoverageMeta(request.resource.data)
+        && existsAfter(/databases/$(database)/documents/coverageVersions/$(request.resource.data.versionId));
+    }
+    match /coverageVersions/{id} {
+      allow read: if isAdmin();
+      allow create, update: if isAdmin() && isCoverageMeta(request.resource.data) && request.resource.data.versionId == id;
+      match /chunks/{n} {
+        allow get: if true;
+        allow list, delete: if isAdmin();
+        allow create, update: if isAdmin() && request.resource.data.rows is string && request.resource.data.revision is int;
+      }
+    }
+
     // Everything else stays locked.
     match /{document=**} {
       allow read, write: if false;

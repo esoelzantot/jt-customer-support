@@ -1,54 +1,88 @@
-import { AREAS, normalize, searchAreas } from '../src/features/coverage/areaSearch.ts'
+/** Coverage search behaviour:  npm run test:search */
+import { createCoverageIndex, groupByPlace, type Verdict } from '../src/features/coverage/areaSearch.ts'
+import { interpret } from '../src/features/coverage/interpret.ts'
+import { REMOTE_AREAS } from '../src/features/coverage/remoteAreas.ts'
+import { normalize } from '../src/features/coverage/text.ts'
 
-type Case = [query: string, verdict: string, mustInclude?: string]
-const cases: Case[] = [
-  ['توشكي', 'not-served', 'توشكي'],
-  ['توشكى', 'not-served', 'توشكي'], // ى vs ي
-  ['توشكا', 'unsure', 'توشكي'], // typo → suggestion
-  ['توشك', 'unsure', 'توشكي'], // still typing
-  ['كفاح', 'not-served', 'الكفاح'], // article optional
-  ['الكفاح', 'not-served', 'الكفاح'],
-  ['سيوة', 'not-served', 'سيوه'], // ة vs ه
-  ['السلوم', 'not-served', 'السلوم'],
-  ['سيدي براني', 'not-served', 'سيدى برانى'],
-  ['بئر 7', 'not-served', 'بئر 7'],
-  ['بير 7', 'not-served', 'بئر 7'],
-  ['قرية 3', 'not-served', 'قريه ٣'], // Arabic-Indic digit + generic word
-  ['العاصمة الإدارية', 'not-served', 'العاصمه الاداريه'], // hamza + ة
-  ['العاصمه الاداريه الجديده', 'unsure'],
-  ['عيون موسى', 'not-served', 'عيون موسى'],
-  ['القنطرة', 'unsure'], // only appears inside another cell
-  ['اطسا', 'served'], // a pickup point, served
-  ['مصر الجديدة', 'served'],
-  ['المعادي', 'served'],
-  ['xyz', 'served'],
-  ['ابو سمبل', 'served'], // pickup point for توشكي
-  ['أبو سمبل السياحي', 'served'],
-  ['جبر اطسا', 'not-served', 'جبر - اطسا'],
-  ['جبر', 'not-served', 'جبر - اطسا'],
-  ['مدينة المنيا', 'served'], // pickup point
-  ['سليم', 'unsure'],
-  ['الطور', 'not-served', 'الطور'],
-  ['مطار سوهاج', 'not-served', 'مطار سوهاج'],
-  ['كمين العجيزي', 'not-served'], // segment of a multi-area cell
-  ['عطف حيدر', 'not-served', 'عطف حيدر'],
-]
+const index = createCoverageIndex(REMOTE_AREAS)
 
-let fail = 0 // run: npm run test:search
-for (const [q, verdict, must] of cases) {
-  const r = searchAreas(q)
-  const names = r.matches.slice(0, 5).map((m) => `${m.info.area} [${m.kind}]`)
-  const hasMust = !must || r.matches.some((m) => normalize(m.info.area).includes(normalize(must)))
-  const ok = r.verdict === verdict && hasMust
-  if (!ok) fail++
-  console.log(`${ok ? 'PASS' : 'FAIL'}  "${q}" → ${r.verdict} (${r.matches.length})${r.pickupFor.length ? ` · pickup point for ${r.pickupFor.length}` : ''}  ${names.join(' | ')}`)
+/** [query, verdict, text the FIRST match must contain, extra check] */
+type Case = [query: string, verdict: Verdict, first?: string, branch?: string]
+const CASES: Record<string, Case[]> = {
+  'spelling forms': [
+    ['توشكي', 'not-served', 'توشكي'], ['توشكى', 'not-served', 'توشكي'], ['سيوة', 'not-served', 'سيوه'], ['سيدي براني', 'not-served', 'سيدى برانى'],
+    ['العاصمة الإدارية', 'not-served', 'العاصمه الاداريه'], ['كفاح', 'not-served', 'الكفاح'], ['بير 7', 'not-served', 'بئر 7'], ['قرية 3', 'not-served', 'قريه'],
+    ['عيون موسى', 'not-served', 'عيون موسى'], ['مطار سوهاج', 'not-served', 'مطار سوهاج'],
+  ],
+  'spacing': [['سيدىبرانى', 'not-served', 'سيدى برانى'], ['العاصمهالاداريه', 'not-served', 'العاصمه الاداريه'], ['قريه8', 'not-served', 'قريه8']],
+  'typos and half-typed words': [
+    ['توشكا', 'unsure', 'توشكي'], ['توشك', 'unsure', 'توشكي'], ['اسللوم', 'unsure', 'السلوم'], ['انلهضة', 'unsure', 'النهضة'], ['العاصمه الاداريه الجديده', 'unsure', 'العاصمه الاداريه'],
+  ],
+  'typed in Latin letters': [['j,a;d', 'not-served', 'توشكي'], ['toshka', 'unsure', 'توشكي'], ['Siwa', 'unsure', 'سيوه'], ['El Salloum', 'unsure', 'السلوم'], ['xyz', 'latin'], ['maadi', 'latin']],
+  'name + where it is': [
+    ['توشكي اسوان', 'not-served', 'توشكي', 'AS-Aswan DC'], ['توشكي العجمي', 'not-served', 'توشكي', 'AL-Agamy BR'], ['الكفاح البحيرة', 'not-served', 'الكفاح', 'BE-Etay Elbaroud BR'],
+    ['الكفاح طنطا', 'unsure', 'الكفاح'], ['جبر اطسا', 'not-served', 'جبر - اطسا'],
+  ],
+  'towns are served, their villages are not': [
+    ['اطسا', 'served'], ['مدينة المنيا', 'served'], ['ابو سمبل', 'served'], ['دمياط', 'served'], ['سوهاج', 'served'], ['المنصورة', 'served'], ['العاشر من رمضان', 'served'],
+  ],
+  'same name as a big town': [
+    ['بورسعيد', 'ambiguous', 'بورسعيد', 'AS-Kharga BR'], ['الشروق', 'ambiguous', 'الشروق'], ['بورسعيد الخارجة', 'not-served', 'بورسعيد', 'AS-Kharga BR'],
+    ['دهب', 'not-served', 'دهب'], ['الطور', 'not-served', 'الطور'],
+  ],
+  'cells with several names': [['كمين العجيزي', 'not-served', 'كمين العجيزي'], ['القنطرة', 'unsure', 'القنطر'], ['جبر', 'not-served', 'جبر - اطسا'], ['عطف حيدر', 'not-served', 'عطف حيدر']],
+  'not in the list': [['مصر الجديدة', 'served'], ['المعادي', 'served'], ['مدينة نصر', 'served'], ['الزمالك', 'served'], ['', 'empty'], ['ا', 'empty']],
 }
-console.log(`\n${cases.length - fail}/${cases.length} passed · areas indexed: ${AREAS.length}`)
-const modes = AREAS.reduce<Record<string, number>>((m, a) => ((m[a.mode] = (m[a.mode] ?? 0) + 1), m), {})
-console.log('modes:', modes, '| branch-only:', AREAS.filter((a) => a.branchOnly).length, '| every-N:', AREAS.filter((a) => a.everyNDays).length)
+
+let failed = 0
+let count = 0
+const check = (ok: boolean, label: string) => {
+  count++
+  if (!ok) failed++
+  if (!ok) console.log(`  FAIL ${label}`)
+}
+
+for (const [group, cases] of Object.entries(CASES)) {
+  const before = failed
+  for (const [q, verdict, first, branch] of cases) {
+    const r = index.search(q)
+    const m = r.matches[0]
+    const ok = r.verdict === verdict && (!first || (m && normalize(m.info.area).includes(normalize(first)))) && (!branch || m.info.branch === branch)
+    check(Boolean(ok), `"${q}" → ${r.verdict}, expected ${verdict} ${first ?? ''} · got ${r.matches.slice(0, 3).map((x) => `${x.info.area} [${x.kind} ${x.info.branch}]`).join(' | ')}`)
+  }
+  console.log(`${failed === before ? 'PASS' : 'FAIL'}  ${group} (${cases.length})`)
+}
+
+// A location in the query must rule out the namesakes elsewhere.
+check(index.search('توشكي اسوان').matches.filter((m) => m.kind === 'exact').length === 1, 'توشكي اسوان keeps only Aswan')
+check(index.search('اطسا').pickupFor.length > 40, 'اطسا is a pickup point for its villages')
+// Clicking any listed name must bring that very row up as a full answer.
+const lost = index.areas.filter((a) => !index.search(a.area, 60).matches.some((m) => m.kind === 'exact' && m.info.row === a.row))
+check(lost.length === 0, `rows not found by their own name: ${lost.map((a) => a.row + ' ' + a.area).slice(0, 8).join(' | ')}`)
+// Column D wording.
+const read = (pickup: string, days: never[] = []) => interpret({ row: 1, agency: '', branch: '', area: 'x', pickup, days })
+const WORDING: [string, Partial<ReturnType<typeof read>>][] = [
+  ['لا تخدم الاستلام بالفرع فقط', { mode: 'no-delivery', branchOnly: true, pickupPoint: null }],
+  ['اطسا', { mode: 'no-delivery', pickupPoint: 'اطسا', instruction: null }],
+  ['تخدم مره كل 3 أيام', { mode: 'limited', everyNDays: 3, pickupPoint: null }],
+  ['تخدم في الايام المحدده فقط', { mode: 'limited', pickupPoint: null }],
+  ['محافظة مطروح كاملة تخدم كل 48 ساعه', { mode: 'limited', everyNDays: 2 }],
+  ['منطقه البصالي تخدم مرتين اسبوعيا او الاستلام في مركز كوم امبو نفسه يوميا', { mode: 'limited', timesPerWeek: 2, pickupPoint: 'مركز كوم امبو نفسه' }],
+  ['منطقه اقليت تخدم 3 مرات اسبوعيا او الاستلام في مركز كوم امبو نفسه يوميا', { mode: 'limited', timesPerWeek: 3 }],
+  ['تخدم مره واخده في الاسبوع', { mode: 'limited', timesPerWeek: 1 }],
+  ['غير مخدومه و الاستلام في موط', { mode: 'no-delivery', pickupPoint: 'موط' }],
+  ['مترو المرج الجديدة (تخدم في الأيام المحددة فقط)', { mode: 'limited', pickupPoint: 'مترو المرج الجديدة' }],
+  ['الطريق الدولى أقرب مكان للأستلام دمياط الجديده أو كفر البطيخ', { mode: 'no-delivery', pickupPoint: 'دمياط الجديده أو كفر البطيخ' }],
+  ['لا تخدم من الداخل، الاستلام عند اول الشادر عند كافيتريا أبو دومة', { mode: 'no-delivery', pickupPoint: 'اول الشادر عند كافيتريا أبو دومة' }],
+]
+for (const [text, want] of WORDING) {
+  const got = read(text)
+  for (const [k, v] of Object.entries(want)) check(got[k as keyof typeof got] === v, `"${text}" ${k}: ${JSON.stringify(got[k as keyof typeof got])}, expected ${JSON.stringify(v)}`)
+}
+check(groupByPlace(index.search('عطف حيدر').matches.filter((m) => m.kind === 'exact').map((m) => m.info)).length === 1, 'عطف حيدر: 4 lines, one place')
+
 const t0 = performance.now()
-for (let i = 0; i < 200; i++) searchAreas(['توشكي', 'الكفاح', 'قرية 3', 'xyz', 'ابو'][i % 5])
-console.log(`avg search: ${((performance.now() - t0) / 200).toFixed(2)} ms`)
-
-process.exit(fail ? 1 : 0)
-
+const qs = ['توشكي', 'الكفاح', 'قرية 3', 'toshka', 'ابو', 'العاصمهالاداريه الجديده']
+for (let i = 0; i < 120; i++) index.search(qs[i % qs.length])
+console.log(`\n${count - failed}/${count} checks passed · ${index.areas.length} areas · ${((performance.now() - t0) / 120).toFixed(1)} ms per search · limited: ${index.areas.filter((a) => a.mode === 'limited').length}`)
+process.exit(failed ? 1 : 0)

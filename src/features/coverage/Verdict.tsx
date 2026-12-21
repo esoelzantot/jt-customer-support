@@ -1,24 +1,44 @@
-import { AnimatePresence, motion } from 'motion/react'
+import { motion } from 'motion/react'
 import { useTranslation } from 'react-i18next'
 import clsx from 'clsx'
 import { Mascot } from '@/components/brand/Mascot'
 import { AreaCard } from './AreaCard.tsx'
-import type { SearchResult } from './areaSearch.ts'
+import { groupByPlace, type AreaMatch, type SearchResult } from './areaSearch.ts'
 import { branchName } from './branches.ts'
 
 type Props = { result: SearchResult; onPick: (name: string) => void }
 
+/** The same name under the same branch is offered once, however many lines it has. */
+function uniquePlaces(list: AreaMatch[]) {
+  const seen = new Set<string>()
+  return list.filter((m) => {
+    const key = `${m.info.area}|${m.info.branch}`
+    return !seen.has(key) && seen.add(key)
+  })
+}
+
+const short = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}…` : s)
+
 /** The answer for the current search: served / not served (with the warning) / did you mean. */
 export function Verdict({ result, onPick }: Props) {
   const { t } = useTranslation()
-  const { verdict, matches, pickupFor, query } = result
-  const exact = matches.filter((m) => m.kind === 'exact')
-  const related = matches.filter((m) => m.kind !== 'exact')
-  const allLimited = exact.length > 0 && exact.every((m) => m.info.mode === 'limited')
+  const { verdict, matches, pickupFor, understoodAs } = result
+  const query = understoodAs ?? result.query
+  const places = groupByPlace(matches.filter((m) => m.kind === 'exact').map((m) => m.info))
+  const others = uniquePlaces(matches.filter((m) => m.kind !== 'exact'))
+  // Best guesses get a big button each; the rest are chips.
+  const guesses = verdict === 'unsure' ? others.filter((m) => m.kind === 'near').slice(0, 3) : []
+  const related = others.filter((m) => !guesses.includes(m)).slice(0, 14)
+  const allLimited = places.length > 0 && places.every((p) => p[0].mode === 'limited')
 
   return (
-    <AnimatePresence mode="wait">
-      <motion.div key={verdict + (verdict === 'empty' ? '' : query)} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8, transition: { duration: 0.12 } }} className="space-y-5">
+      <motion.div key={verdict} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="space-y-5">
+        {understoodAs && (
+          <p className="rounded-2xl bg-white px-4 py-3 ring-1 ring-line">
+            ⌨️ {t('coverage.understoodAs')} <strong>«{understoodAs}»</strong>
+          </p>
+        )}
+
         {verdict === 'served' && (
           <div className="relative overflow-hidden rounded-[2rem] bg-emerald-500 p-6 text-ink shadow-[0_18px_40px_-18px_rgb(16_185_129/0.8)] sm:p-8">
             <div aria-hidden className="bg-speed-lines absolute inset-0 opacity-60" />
@@ -57,8 +77,35 @@ export function Verdict({ result, onPick }: Props) {
               <div className="min-w-0 flex-1">
                 <h2 className="text-2xl font-bold sm:text-3xl">{allLimited ? t('coverage.limitedTitle') : t('coverage.notServedTitle')}</h2>
                 <p className="mt-2 max-w-3xl text-[1.0625rem] leading-8">{allLimited ? t('coverage.limitedBody') : t('coverage.notServedBody')}</p>
-                {exact.length > 1 && <p className="mt-2 text-sm opacity-85">{t('coverage.multiple', { count: exact.length })}</p>}
+                {places.length > 1 && <p className="mt-2 text-sm opacity-85">{t('coverage.multiple', { count: places.length })}</p>}
               </div>
+            </div>
+          </div>
+        )}
+
+        {verdict === 'ambiguous' && (
+          <div role="alert" className="rounded-[2rem] bg-white p-6 shadow-card ring-1 ring-line sm:p-7">
+            <h2 className="text-2xl font-bold">{t('coverage.ambiguousTitle', { q: query })}</h2>
+            <p className="mt-1 leading-7 text-ink-500">{t('coverage.ambiguousBody')}</p>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              <div className="rounded-2xl bg-emerald-50 p-4 ring-1 ring-emerald-200">
+                <p className="text-lg font-bold text-emerald-800">✓ {t('coverage.ambiguousTown', { q: query, gov: result.townGovernorate })}</p>
+                <p className="mt-1 text-emerald-900">{t('coverage.ambiguousTownBody')}</p>
+              </div>
+              <div className="rounded-2xl bg-brand-50 p-4 ring-1 ring-brand-200">
+                <p className="text-lg font-bold text-brand-800">⚠️ {t('coverage.ambiguousVillage', { branches: [...new Set(places.map((p) => branchName(p[0].branch)))].join('، ') })}</p>
+                <p className="mt-1 text-brand-900">{t('coverage.ambiguousVillageBody')}</p>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {verdict === 'latin' && (
+          <div className="flex items-start gap-4 rounded-[2rem] bg-white p-6 shadow-card ring-1 ring-line sm:p-7">
+            <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-amber-100 text-3xl" aria-hidden>⌨️</span>
+            <div>
+              <h2 className="text-2xl font-bold">{t('coverage.latinTitle')}</h2>
+              <p className="mt-1 leading-7 text-ink-500">{t('coverage.latinBody')}</p>
             </div>
           </div>
         )}
@@ -72,14 +119,36 @@ export function Verdict({ result, onPick }: Props) {
                 <p className="mt-1 leading-7 text-ink-500">{t('coverage.unsureBody', { q: query })}</p>
               </div>
             </div>
+            {guesses.length > 0 && (
+              <>
+                <p className="mt-5 font-bold">{t('coverage.didYouMean')}</p>
+                <ul className="mt-2 grid gap-2 lg:grid-cols-3">
+                  {guesses.map((m) => (
+                    <li key={m.info.row}>
+                      <button
+                        type="button"
+                        onClick={() => onPick(m.info.area)}
+                        className="flex h-full w-full items-center gap-3 rounded-2xl bg-cream p-4 text-start ring-1 ring-line transition hover:bg-white hover:shadow-card hover:ring-brand-600"
+                      >
+                        <span className={clsx('size-2.5 shrink-0 rounded-full', m.info.mode === 'limited' ? 'bg-amber-500' : 'bg-brand-600')} />
+                        <span className="min-w-0">
+                          <span className="block text-lg font-bold leading-snug">{short(m.info.area, 60)}</span>
+                          <span className="block text-sm text-ink-500">{branchName(m.info.branch)}</span>
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
           </div>
         )}
 
         {/* Exact hits: full cards */}
-        {exact.length > 0 && (
-          <div className={clsx('grid gap-4', exact.length > 1 && 'xl:grid-cols-2')}>
-            {exact.map((m, i) => (
-              <AreaCard key={m.info.row} area={m.info} index={i} />
+        {places.length > 0 && (
+          <div className={clsx('grid gap-4', places.length > 1 && 'xl:grid-cols-2')}>
+            {places.map((lines, i) => (
+              <AreaCard key={lines[0].row} lines={lines} index={i} />
             ))}
           </div>
         )}
@@ -87,9 +156,9 @@ export function Verdict({ result, onPick }: Props) {
         {/* Suggestions (did you mean / related names) */}
         {related.length > 0 && (
           <div className="rounded-[1.75rem] bg-white p-5 ring-1 ring-line">
-            <p className="text-sm font-bold text-ink-700">{verdict === 'unsure' ? t('coverage.didYouMean') : t('coverage.related')}</p>
+            <p className="text-sm font-bold text-ink-700">{t('coverage.related')}</p>
             <ul className="mt-3 flex flex-wrap gap-2">
-              {related.slice(0, 18).map((m) => (
+              {related.map((m) => (
                 <li key={m.info.row}>
                   <button
                     type="button"
@@ -97,7 +166,7 @@ export function Verdict({ result, onPick }: Props) {
                     className="group flex items-center gap-2 rounded-2xl bg-cream px-3.5 py-2 text-start ring-1 ring-transparent transition hover:bg-white hover:ring-brand-200"
                   >
                     <span className={clsx('size-2 shrink-0 rounded-full', m.info.mode === 'limited' ? 'bg-amber-500' : 'bg-brand-600')} />
-                    <span className="font-semibold">{m.info.area.length > 60 ? `${m.info.area.slice(0, 60)}…` : m.info.area}</span>
+                    <span className="font-semibold">{short(m.info.area, 60)}</span>
                     <span className="text-xs text-ink-500">· {branchName(m.info.branch)}</span>
                   </button>
                 </li>
@@ -114,7 +183,7 @@ export function Verdict({ result, onPick }: Props) {
               {pickupFor.slice(0, 40).map((a) => (
                 <li key={a.row}>
                   <button type="button" onClick={() => onPick(a.area)} className="rounded-full bg-white/10 px-3 py-1 text-sm font-semibold ring-1 ring-white/15 transition hover:bg-brand-600">
-                    {a.area.length > 40 ? `${a.area.slice(0, 40)}…` : a.area}
+                    {short(a.area, 40)}
                   </button>
                 </li>
               ))}
@@ -130,6 +199,5 @@ export function Verdict({ result, onPick }: Props) {
           </div>
         )}
       </motion.div>
-    </AnimatePresence>
   )
 }

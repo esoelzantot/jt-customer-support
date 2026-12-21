@@ -2,18 +2,17 @@ import { useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useTranslation } from 'react-i18next'
 import clsx from 'clsx'
-import { AREAS } from './areaSearch.ts'
-import { AGENCY_NAMES, branchName } from './branches.ts'
-import type { AgencyKey } from './remoteAreas.ts'
+import type { AreaInfo } from './areaSearch.ts'
+import { agencyName, branchName } from './branches.ts'
 
 /** Browse every listed area by region → branch, for agents who'd rather scan than search. */
-export function BranchBrowser({ onPick }: { onPick: (name: string) => void }) {
+export function BranchBrowser({ areas: all, onPick }: { areas: AreaInfo[]; onPick: (name: string) => void }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState<string | null>(null)
 
   const groups = useMemo(() => {
-    const byAgency = new Map<AgencyKey, Map<string, typeof AREAS>>()
-    for (const a of AREAS) {
+    const byAgency = new Map<string, Map<string, AreaInfo[]>>()
+    for (const a of all) {
       if (!byAgency.has(a.agency)) byAgency.set(a.agency, new Map())
       const m = byAgency.get(a.agency)!
       m.set(a.branch, [...(m.get(a.branch) ?? []), a])
@@ -22,13 +21,13 @@ export function BranchBrowser({ onPick }: { onPick: (name: string) => void }) {
       agency,
       branches: [...branches.entries()].sort((x, y) => y[1].length - x[1].length),
     }))
-  }, [])
+  }, [all])
 
   return (
     <div className="space-y-6">
       {groups.map(({ agency, branches }) => (
         <section key={agency}>
-          <p className="mb-3 text-sm font-bold text-ink-500">{AGENCY_NAMES[agency]}</p>
+          <p className="mb-3 text-sm font-bold text-ink-500">{agencyName(agency)}</p>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {branches.map(([code, areas]) => {
               const isOpen = open === code
