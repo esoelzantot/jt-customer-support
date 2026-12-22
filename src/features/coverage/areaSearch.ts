@@ -1,4 +1,5 @@
 import { branchGovernorate, branchName, agencyName } from './branches.ts'
+import { contains, lettersOf, needleOf, type Letters, type Range } from './contains.ts'
 import { interpret, type AreaInfo } from './interpret.ts'
 import { TOWNS } from './places.ts'
 import { fromEnglishKeyboard, hasArabic, isNumber, normalize, slack, soundOfArabic, soundOfLatin, spellingDistance, stem } from './text.ts'
@@ -8,6 +9,8 @@ export type { AreaInfo, Mode } from './interpret.ts'
 
 /** exact = this is the place · near = probably what they meant · related = only shares a word */
 export type MatchKind = 'exact' | 'near' | 'related'
+/** An area whose name contains the typed text; `ranges` say where, for highlighting. */
+export type AreaContaining = { info: AreaInfo; ranges: Range[]; score: number }
 export type AreaMatch = { info: AreaInfo; kind: MatchKind; score: number }
 
 export type Verdict =
@@ -16,6 +19,10 @@ export type Verdict =
   | 'not-served'
   /** A listed area shares the name of a well-known (served) town in another governorate. */
   | 'ambiguous'
+  /** Part of a name ("كفا", "عزبة"): the listed areas containing it are in `containing`. */
+  | 'partial'
+  /** A whole governorate or branch, not one place: its areas are in `within`. */
+  | 'region'
   /** No exact name, but something close enough that the agent should check. */
   | 'unsure'
   /** Latin letters we couldn't turn into any area: never answer "served" to that. */
@@ -27,6 +34,10 @@ export type SearchResult = {
   understoodAs: string | null
   verdict: Verdict
   matches: AreaMatch[]
+  /** Every listed area whose name contains the query, best first. Never cut short. */
+  containing: AreaContaining[]
+  /** Listed areas under the governorate or branch that was typed. */
+  within: AreaInfo[]
   /** Listed areas whose pickup point is the searched place (so the place itself is served). */
   pickupFor: AreaInfo[]
   /** Set with 'ambiguous': the governorate of the well-known town. */
@@ -73,6 +84,12 @@ function nameOf(normalized: string): Name {
 const TOWN_BY_KEY = new Map(Object.entries(TOWNS).map(([name, governorate]) => [nameOf(normalize(name)).key, governorate]))
 const townGovernorate = (key: string) => TOWN_BY_KEY.get(key) ?? null
 
+/** Governorates that are not also a town, so "served" would be a meaningless answer. */
+const REGION_ONLY = new Set(['القليوبية', 'الشرقية', 'الدقهلية', 'الغربية', 'المنوفية', 'البحيرة', 'شمال سيناء', 'جنوب سيناء', 'البحر الأحمر', 'الوادي الجديد'].map((g) => nameOf(normalize(g)).key))
+
+/** For a query that is itself a town or governorate: its words are not "where the area is". */
+const NOWHERE = new Set<string>()
+
 const kindsClash = (a: Name, b: Name) => a.kinds.size > 0 && b.kinds.size > 0 && ![...a.kinds].some((k) => b.kinds.has(k))
 const numbersOf = (n: Name) => n.words.filter(isNumber)
 const numbersClash = (a: Name, b: Name) => {
@@ -100,6 +117,7 @@ type Entry = {
   /** Where it is: parent town in the cell, pickup point, branch, governorate. Disambiguates, never identifies. */
   context: Set<string>
   sounds: string[]
+  letters: Letters
 }
 
 export function createCoverageIndex(rows: RemoteAreaRow[]): CoverageIndex {
@@ -124,7 +142,7 @@ export function createCoverageIndex(rows: RemoteAreaRow[]): CoverageIndex {
     const names = (own.length ? own : parts).map(nameOf).filter((n) => n.words.some((w) => !isNumber(w)) || parts.length === 1)
     const where = [...parents, info.pickupPoint ?? '', branchName(info.branch), info.branch, branchGovernorate(info.branch) ?? '', agencyName(info.agency)]
     const context = new Set(where.flatMap((s) => normalize(s).split(' ').map(stem)).filter((w) => w && !isGeneric(w)))
-    return { info, whole: nameOf(normalize(info.area)), names, context, sounds: names.map((n) => soundOfArabic(n.key)) }
+    return { info, whole: nameOf(normalize(info.area)), names, context, sounds: names.map((n) => soundOfArabic(n.key)), letters: lettersOf(info.area) }
   })
 
   // Rare words say more than common ones ("الجديدة" is everywhere, "توشكي" is not).
@@ -144,6 +162,13 @@ export function createCoverageIndex(rows: RemoteAreaRow[]): CoverageIndex {
     // "ابو سمبل" → "ابو سمبل السياحي", but "سليم" must not reach "ساحل سليم".
     for (const [k, list] of pickupTowns) if (k.startsWith(`${q.key} `)) list.forEach((a) => out.add(a))
     return [...out]
+  }
+
+  // Areas by the governorate and by the branch they are under.
+  const byRegion = new Map<string, AreaInfo[]>()
+  for (const info of areas) {
+    const keys = [branchGovernorate(info.branch), branchName(info.branch)].flatMap((n) => (n ? [nameOf(normalize(n)).key] : []))
+    for (const k of new Set(keys)) byRegion.set(k, [...(byRegion.get(k) ?? []), info])
   }
 
   /** Best way one query word matches a name's words: 1 = same, less = prefix or misspelling, 0 = no. */
@@ -223,7 +248,19 @@ export function createCoverageIndex(rows: RemoteAreaRow[]): CoverageIndex {
     const q = nameOf(normalized)
     const pickupFor = pickupForName(q)
     const knownTown = !q.kinds.size || q.kinds.has('town') ? townGovernorate(q.key) : null
-    const isTown = knownTown !== null || pickupFor.length > 0
+    const genericOnly = q.words.every(isGeneric)
+    // Half a name ("ابو") starts many pickup points without being one.
+    const isTown = !genericOnly && (knownTown !== null || pickupTowns.has(q.key) || (q.words.length > 1 && pickupFor.length > 0))
+    const within = byRegion.get(q.key) ?? []
+    const isRegion = REGION_ONLY.has(q.key) || (within.length > 0 && /^(محافظه|فرع|مركز توزيع) /.test(normalized))
+
+    const needle = needleOf(normalized)
+    const containing: AreaContaining[] = []
+    for (const e of entries) {
+      const hit = contains(needle, e.letters, isTown || isRegion ? NOWHERE : e.context, (w) => !genericOnly && !isRegion && isGeneric(stem(w)))
+      if (hit && !(kindsClash(q, e.whole) && hit.score < 1000)) containing.push({ info: e.info, ranges: hit.ranges, score: hit.score - e.info.area.length * 0.5 })
+    }
+    containing.sort((a, b) => b.score - a.score || a.info.row - b.info.row)
 
     const matches: AreaMatch[] = []
     for (const e of entries) {
@@ -240,15 +277,21 @@ export function createCoverageIndex(rows: RemoteAreaRow[]): CoverageIndex {
     const near = matches.filter((m) => m.kind === 'near')
     const elsewhere = knownTown !== null && exact.length > 0 && exact.every((m) => branchGovernorate(m.info.branch) !== knownTown)
 
-    const verdict: Verdict = exact.length ? (elsewhere ? 'ambiguous' : 'not-served') : isTown ? 'served' : near.length ? 'unsure' : q.full.length < 3 ? 'empty' : 'served'
+    const verdict: Verdict = exact.length
+      ? elsewhere ? 'ambiguous' : 'not-served'
+      : isRegion ? 'region'
+      : isTown ? 'served'
+      : containing.length ? 'partial'
+      : near.length ? 'unsure'
+      : genericOnly || q.full.length < 3 ? 'empty' : 'served'
     // Keep far spellings out once we know the place.
     const shown = exact.length ? [...exact, ...near.filter((m) => m.score >= 700).slice(0, 5)] : matches
-    return { query, understoodAs, verdict, matches: shown.slice(0, limit), pickupFor, townGovernorate: verdict === 'ambiguous' ? knownTown : null }
+    return { query, understoodAs, verdict, matches: shown.slice(0, limit), containing, within, pickupFor, townGovernorate: verdict === 'ambiguous' ? knownTown : null }
   }
 
   /** "Toshka" → توشكي, by rough pronunciation. Suggestions only. */
   function searchLatin(query: string, limit: number): SearchResult {
-    const base = { query, understoodAs: null, pickupFor: [], townGovernorate: null }
+    const base = { query, understoodAs: null, containing: [], within: [], pickupFor: [], townGovernorate: null }
     const s = soundOfLatin(query).replace(/ /g, '')
     if (s.length < 3) return { ...base, verdict: 'latin', matches: [] }
     const matches: AreaMatch[] = []
@@ -272,12 +315,12 @@ export function createCoverageIndex(rows: RemoteAreaRow[]): CoverageIndex {
   function search(query: string, limit = 30): SearchResult {
     const n = normalize(query)
     const letters = n.replace(/ /g, '')
-    if (letters.length < 2) return { query, understoodAs: null, verdict: 'empty', matches: [], pickupFor: [], townGovernorate: null }
+    if (letters.length < 2) return { query, understoodAs: null, verdict: 'empty', matches: [], containing: [], within: [], pickupFor: [], townGovernorate: null }
     if (hasArabic(query) || !/[a-z]/i.test(query)) return searchName(query, n, limit, null)
 
     const retyped = fromEnglishKeyboard(query.trim())
     const viaKeyboard = searchName(query, normalize(retyped), limit, retyped)
-    if (viaKeyboard.matches.some((m) => m.kind !== 'related' && m.score >= 700) || (viaKeyboard.verdict === 'served' && townGovernorate(nameOf(normalize(retyped)).key))) return viaKeyboard
+    if (viaKeyboard.matches.some((m) => m.kind !== 'related' && m.score >= 700) || (retyped.length >= 3 && viaKeyboard.containing.length > 0) || (viaKeyboard.verdict === 'served' && townGovernorate(nameOf(normalize(retyped)).key))) return viaKeyboard
     return searchLatin(query, limit)
   }
 

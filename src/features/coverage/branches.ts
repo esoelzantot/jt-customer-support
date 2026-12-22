@@ -1,5 +1,6 @@
 /** Readable names for the sheet's branch codes (column B), and the governorate each one covers. */
 const BRANCHES: Record<string, [name: string, governorate: string]> = {
+  'AL-ABIS DC': ['مركز توزيع أبيس', 'الإسكندرية'],
   'AL-Agamy BR': ['فرع العجمي', 'الإسكندرية'],
   'AL-Matrouh BR': ['فرع مطروح', 'مطروح'],
   'AS-Aswan DC': ['مركز توزيع أسوان', 'أسوان'],
@@ -15,8 +16,13 @@ const BRANCHES: Record<string, [name: string, governorate: string]> = {
   'BS-Beni Suef DC': ['مركز توزيع بني سويف', 'بني سويف'],
   'BS-Faiyum DC': ['مركز توزيع الفيوم', 'الفيوم'],
   'BS-Minya DC': ['مركز توزيع المنيا', 'المنيا'],
+  'CA AL Maadi BR': ['فرع المعادي', 'القاهرة'],
   'CA-Badr BR': ['فرع بدر', 'القاهرة'],
   'CA-Moassa BR': ['فرع المؤسسة', 'القاهرة'],
+  'CA-Salam BR': ['فرع السلام', 'القاهرة'],
+  'GI-EL Ayat BR': ['فرع العياط', 'الجيزة'],
+  'GI-El-sheikh Zaid BR': ['فرع الشيخ زايد', 'الجيزة'],
+  'GI-Imbaba BR': ['فرع إمبابة', 'الجيزة'],
   'GI-Obour BR': ['فرع العبور', 'القليوبية'],
   'GI-Qalyup BR': ['فرع قليوب', 'القليوبية'],
   'GI-Tokh BR': ['فرع طوخ', 'القليوبية'],

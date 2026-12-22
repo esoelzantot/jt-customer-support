@@ -16,7 +16,7 @@ const CASES: Record<string, Case[]> = {
   ],
   'spacing': [['سيدىبرانى', 'not-served', 'سيدى برانى'], ['العاصمهالاداريه', 'not-served', 'العاصمه الاداريه'], ['قريه8', 'not-served', 'قريه8']],
   'typos and half-typed words': [
-    ['توشكا', 'unsure', 'توشكي'], ['توشك', 'unsure', 'توشكي'], ['اسللوم', 'unsure', 'السلوم'], ['انلهضة', 'unsure', 'النهضة'], ['العاصمه الاداريه الجديده', 'unsure', 'العاصمه الاداريه'],
+    ['توشكا', 'unsure', 'توشكي'], ['توشك', 'partial', 'توشكي'], ['اسللوم', 'unsure', 'السلوم'], ['انلهضة', 'unsure', 'النهضة'], ['العاصمه الاداريه الجديده', 'unsure', 'العاصمه الاداريه'],
   ],
   'typed in Latin letters': [['j,a;d', 'not-served', 'توشكي'], ['toshka', 'unsure', 'توشكي'], ['Siwa', 'unsure', 'سيوه'], ['El Salloum', 'unsure', 'السلوم'], ['xyz', 'latin'], ['maadi', 'latin']],
   'name + where it is': [
@@ -28,9 +28,11 @@ const CASES: Record<string, Case[]> = {
   ],
   'same name as a big town': [
     ['بورسعيد', 'ambiguous', 'بورسعيد', 'AS-Kharga BR'], ['الشروق', 'ambiguous', 'الشروق'], ['بورسعيد الخارجة', 'not-served', 'بورسعيد', 'AS-Kharga BR'],
-    ['دهب', 'not-served', 'دهب'], ['الطور', 'not-served', 'الطور'],
+    ['السلام', 'served'], ['دهب', 'not-served', 'دهب'], ['الطور', 'not-served', 'الطور'],
   ],
-  'cells with several names': [['كمين العجيزي', 'not-served', 'كمين العجيزي'], ['القنطرة', 'unsure', 'القنطر'], ['جبر', 'not-served', 'جبر - اطسا'], ['عطف حيدر', 'not-served', 'عطف حيدر']],
+  'cells with several names': [['كمين العجيزي', 'not-served', 'كمين العجيزي'], ['القنطرة', 'partial', 'القنطر'], ['جبر', 'not-served', 'جبر - اطسا'], ['عطف حيدر', 'not-served', 'عطف حيدر']],
+  'half a name is never "served"': [['فاح', 'partial'], ['ابو', 'partial'], ['عزبة', 'partial'], ['طريق', 'partial'], ['يد', 'partial'], ['نهض', 'partial']],
+  'a whole governorate is not one place': [['البحيرة', 'region'], ['الوادي الجديد', 'region'], ['فرع الخارجة', 'region'], ['محافظة اسوان', 'region'], ['الغربية', 'region']],
   'not in the list': [['مصر الجديدة', 'served'], ['المعادي', 'served'], ['مدينة نصر', 'served'], ['الزمالك', 'served'], ['', 'empty'], ['ا', 'empty']],
 }
 
@@ -52,6 +54,22 @@ for (const [group, cases] of Object.entries(CASES)) {
   }
   console.log(`${failed === before ? 'PASS' : 'FAIL'}  ${group} (${cases.length})`)
 }
+
+// Whatever is typed, every area whose name contains it is listed, and the marked letters are the typed ones.
+const flat = (s: string) => normalize(s).replace(/ /g, '')
+for (const q of ['كفا', 'فاح', 'الكفاح', 'ابو', 'نور', 'عزبة', 'قرية', 'منشاة', 'بحر', 'كيلو', 'طريق', 'سلام', 'يد', 'حي', 'الصحراوي', 'جديد', 'عزبه ابو', 'أبو']) {
+  const { containing } = index.search(q)
+  const rows = new Set(containing.map((c) => c.info.row))
+  const missing = index.areas.filter((a) => normalize(a.area).includes(normalize(q)) && !rows.has(a.row))
+  check(missing.length === 0, `"${q}" misses ${missing.length}: ${missing.slice(0, 3).map((a) => a.area).join(' | ')}`)
+  const wrong = containing.filter((c) => !c.ranges.length || (!q.includes(' ') && !c.ranges.some(([a, b]) => flat(q).includes(flat(c.info.area.slice(a, b)).replace(/^ال/, '')) || flat(c.info.area.slice(a, b)).includes(flat(q).replace(/^ال/, '')))))
+  check(wrong.length === 0, `"${q}" highlights wrong letters: ${wrong.slice(0, 3).map((c) => `${c.info.area} ${JSON.stringify(c.ranges)}`).join(' | ')}`)
+}
+check(!index.search('قرية 1').containing.some((c) => /1\d/.test(normalize(c.info.area)) && !/(^| )1( |$)/.test(normalize(c.info.area))), 'قرية 1 must not list قرية 13')
+check(index.search('الجديدة النهضة').containing.every((c) => /نهض/.test(normalize(c.info.area))), 'every typed word counts')
+check(index.search('عزبه ابو').containing.every((c) => /عزب/.test(normalize(c.info.area))), 'عزبه ابو must not list every ابو')
+check(index.search('كفر الشيخ').containing.length === 0, 'كفر الشيخ must not list every كفر under its branch')
+check(index.search('البحيرة').within.length > 0, 'البحيرة lists the areas under its branches')
 
 // A location in the query must rule out the namesakes elsewhere.
 check(index.search('توشكي اسوان').matches.filter((m) => m.kind === 'exact').length === 1, 'توشكي اسوان keeps only Aswan')

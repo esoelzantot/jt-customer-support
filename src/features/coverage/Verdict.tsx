@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import clsx from 'clsx'
 import { Mascot } from '@/components/brand/Mascot'
 import { AreaCard } from './AreaCard.tsx'
+import { AreaList } from './AreaList.tsx'
 import { groupByPlace, type AreaMatch, type SearchResult } from './areaSearch.ts'
 import { branchName } from './branches.ts'
 
@@ -22,10 +23,15 @@ const short = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}…` : 
 /** The answer for the current search: served / not served (with the warning) / did you mean. */
 export function Verdict({ result, onPick }: Props) {
   const { t } = useTranslation()
-  const { verdict, matches, pickupFor, understoodAs } = result
+  const { verdict, matches, containing, within, pickupFor, understoodAs } = result
   const query = understoodAs ?? result.query
   const places = groupByPlace(matches.filter((m) => m.kind === 'exact').map((m) => m.info))
-  const others = uniquePlaces(matches.filter((m) => m.kind !== 'exact'))
+  // Each area shows up once: as a full card, then in the "contains" list, then as a suggestion.
+  const carded = new Set(places.flat().map((a) => a.row))
+  const listed = containing.filter((c) => !carded.has(c.info.row))
+  const listedRows = new Set(listed.map((c) => c.info.row))
+  const under = within.filter((a) => !carded.has(a.row) && !listedRows.has(a.row)).map((info) => ({ info }))
+  const others = uniquePlaces(matches.filter((m) => m.kind !== 'exact' && !listedRows.has(m.info.row)))
   // Best guesses get a big button each; the rest are chips.
   const guesses = verdict === 'unsure' ? others.filter((m) => m.kind === 'near').slice(0, 3) : []
   const related = others.filter((m) => !guesses.includes(m)).slice(0, 14)
@@ -100,6 +106,26 @@ export function Verdict({ result, onPick }: Props) {
           </div>
         )}
 
+        {verdict === 'partial' && (
+          <div className="flex items-start gap-4 rounded-[2rem] bg-amber-100 p-6 text-amber-950 sm:p-7">
+            <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-white text-3xl" aria-hidden>🔎</span>
+            <div>
+              <h2 className="text-2xl font-bold">{t('coverage.partialTitle')}</h2>
+              <p className="mt-1 leading-7">{t('coverage.partialBody', { q: query })}</p>
+            </div>
+          </div>
+        )}
+
+        {verdict === 'region' && (
+          <div className="flex items-start gap-4 rounded-[2rem] bg-amber-100 p-6 text-amber-950 sm:p-7">
+            <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-white text-3xl" aria-hidden>🗺️</span>
+            <div>
+              <h2 className="text-2xl font-bold">{t('coverage.regionTitle', { q: query })}</h2>
+              <p className="mt-1 leading-7">{within.length ? t('coverage.regionBody') : t('coverage.regionEmpty')}</p>
+            </div>
+          </div>
+        )}
+
         {verdict === 'latin' && (
           <div className="flex items-start gap-4 rounded-[2rem] bg-white p-6 shadow-card ring-1 ring-line sm:p-7">
             <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-amber-100 text-3xl" aria-hidden>⌨️</span>
@@ -152,6 +178,16 @@ export function Verdict({ result, onPick }: Props) {
             ))}
           </div>
         )}
+
+        {listed.length > 0 && (
+          <AreaList
+            key={`in-${query}`}
+            areas={listed}
+            title={(count) => t(places.length ? 'coverage.list.alsoContaining' : 'coverage.list.containing', { q: query, count })}
+            hint={verdict === 'served' ? t('coverage.list.servedHint', { q: query }) : t('coverage.list.hint')}
+          />
+        )}
+        {under.length > 0 && <AreaList key={`under-${query}`} areas={under} title={(count) => t('coverage.list.under', { q: query, count })} hint={t('coverage.list.underHint')} />}
 
         {/* Suggestions (did you mean / related names) */}
         {related.length > 0 && (

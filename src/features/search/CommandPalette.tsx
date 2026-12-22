@@ -9,7 +9,7 @@ import type { LocalizedText } from '@/features/guides/types'
 import { useGuideCollection } from '@/features/guides/useGuideCollection'
 import { useLocalized } from '@/features/guides/useLocalized'
 import { CalculatorIcon, MapPinIcon } from '@/components/icons/GuideIcons'
-import type { CoverageIndex } from '@/features/coverage/areaSearch.ts'
+import type { AreaInfo, CoverageIndex } from '@/features/coverage/areaSearch.ts'
 import { branchName } from '@/features/coverage/branches.ts'
 import { checkItem } from '@/features/new-order/prohibited'
 import { Highlight } from '@/features/tickets/Highlight'
@@ -26,6 +26,9 @@ type Result = {
 }
 
 const both = (t?: LocalizedText) => (t ? `${t.ar} ${t.en ?? ''}` : '')
+
+/** Same counting as groupByPlace(), without loading the search engine up front. */
+const distinctPlaces = (list: AreaInfo[]) => new Set(list.map((a) => [a.area, a.branch, a.mode, a.days.join()].join('|'))).size
 
 export default function CommandPalette({ open, initialQuery, onClose }: Props) {
   return <AnimatePresence>{open && <Palette key="palette" initialQuery={initialQuery} onClose={onClose} />}</AnimatePresence>
@@ -123,10 +126,10 @@ function Palette({ initialQuery, onClose }: Omit<Props, 'open'>) {
         : []
 
     // "Is this area served?" — only exact area hits, so a word inside another cell doesn't look like a verdict.
-    const areaHits: Result[] = coverage
-      ? coverage
-          .search(query)
-          .matches.filter((m) => m.kind === 'exact')
+    const found = coverage?.search(query)
+    const areaHits: Result[] = found
+      ? found.matches
+          .filter((m) => m.kind === 'exact')
           .slice(0, 3)
           .map((m) => ({
             id: `area-${m.info.row}`,
@@ -137,6 +140,17 @@ function Palette({ initialQuery, onClose }: Omit<Props, 'open'>) {
             to: `/coverage?q=${encodeURIComponent(m.info.area)}`,
           }))
       : []
+    // Otherwise one line leading to every area that contains the text.
+    if (found?.verdict === 'partial' && query.trim().length >= 3) {
+      areaHits.push({
+        id: 'areas-containing',
+        group: 'coverage',
+        title: t('coverage.list.containing', { q: query.trim(), count: distinctPlaces(found.containing.map((c) => c.info)) }),
+        meta: t('coverage.title'),
+        icon: <MapPinIcon className="size-5" />,
+        to: `/coverage?q=${encodeURIComponent(query.trim())}`,
+      })
+    }
 
     return [...prohibited, ...areaHits, ...sections, ...tickets.slice(0, query ? 40 : 6), ...financial.slice(0, query ? 20 : 4), ...steps.slice(0, query ? 20 : 3)]
   }, [data, inquiries, orderSteps, coverage, query, t, l])
