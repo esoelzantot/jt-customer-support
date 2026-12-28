@@ -1,4 +1,4 @@
-export const DAY = 24 * 60
+const DAY = 24 * 60
 
 /** "9:30am : 5:30 PM", "from 6 am to 11 pm", "9:00 TO 18:00", "8:00 AM : 12:00 AM" → minutes from midnight. */
 export function parseHours(text: string): [number, number] | null {
@@ -19,11 +19,3 @@ export function clock(minutes: number, am = 'ص', pm = 'م') {
   const m = minutes % 60
   return `${h % 12 || 12}${m ? `:${String(m).padStart(2, '0')}` : ''} ${h < 12 ? am : pm}`
 }
-
-const cairo = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
-export function cairoMinutes(at = new Date()) {
-  const [h, m] = cairo.format(at).split(':').map(Number)
-  return h * 60 + m
-}
-
-export const isOpenAt = (hours: [number, number], now: number) => now >= hours[0] && now < hours[1]
