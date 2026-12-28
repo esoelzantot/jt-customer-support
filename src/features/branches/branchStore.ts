@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 import { doc, onSnapshot, runTransaction, serverTimestamp } from 'firebase/firestore'
 import { db } from '@/lib/firebase'
 import { SHIPPED_BRANCHES } from './shipped.ts'
+import { recordOf, type BranchList, type BranchRecord } from './records.ts'
 import type { BranchInfo, StaffByBranch } from './types.ts'
 
 /** The whole published sheet is one document, so a visit costs one read. */
@@ -67,4 +68,21 @@ export const useBranches = () => useSyncExternalStore(subscribe, () => state)
 export const publishBranches = (info: BranchInfo[], staff: StaffByBranch, sourceFile: string) =>
   runTransaction(db, async (tx) => {
     tx.set(ref, { info: JSON.stringify(info), staff: JSON.stringify(staff), sourceFile, count: info.length, updatedAt: serverTimestamp() })
+  })
+
+/** The branch changed or disappeared since the admin opened it. */
+export class BranchConflict extends Error {}
+
+/**
+ * Changes one branch in the published list and leaves the rest as they are on the server.
+ * `before` is what the admin was looking at; null = a new branch.
+ */
+export const changeBranch = (code: string, before: BranchRecord | null, change: (list: BranchList) => BranchList) =>
+  runTransaction(db, async (tx) => {
+    const d = (await tx.get(ref)).data()
+    if (!d) throw new BranchConflict()
+    const list: BranchList = { info: JSON.parse(d.info), staff: JSON.parse(d.staff) }
+    if (JSON.stringify(recordOf(list, code)) !== JSON.stringify(before)) throw new BranchConflict()
+    const next = change(list)
+    tx.update(ref, { info: JSON.stringify(next.info), staff: JSON.stringify(next.staff), count: next.info.length, updatedAt: serverTimestamp() })
   })

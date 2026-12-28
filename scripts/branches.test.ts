@@ -1,6 +1,8 @@
 /** Branch sheet import, working hours and branch search:  npm run test:branches   (people below are made up) */
+import { branchProblems, fromBranchForm, gapsOf, openIssues, toBranchForm } from '../src/features/branches/branchForm.ts'
 import { parseHours } from '../src/features/branches/hours.ts'
 import { isNamed } from '../src/features/branches/names.ts'
+import { dropRecord, putRecord, recordOf } from '../src/features/branches/records.ts'
 import { clearWinner, searchBranches } from '../src/features/branches/search.ts'
 import { parseBranchSheet } from '../src/features/branches/sheet.ts'
 import { SHIPPED_BRANCHES } from '../src/features/branches/shipped.ts'
@@ -41,6 +43,30 @@ eq(p.info.map((b) => [b.code, b.hours, b.check ?? null, b.map !== '']), [['AS-As
 eq(p.staff['AS-Asyut DC'][0], { role: 'manager', name: 'Test One', id: '00000001', phones: ['01000000001', '01000000002'], email: 'one@jtexpress-eg.com' }, 'person')
 eq([p.staff['AS-Kharga BR'].map((x) => x.email), p.staff['Drop points'].map((x) => x.role)], [[''], ['Drop point MNG', 'Project SPV']], 'a name is not an email; management rows are grouped')
 eq(p.issues.map((i) => `${i.branch}:${i.code}`).sort(), ['AS-Asyut DC:map-no-pin', 'AS-Asyut DC:other-domain', 'AS-Kharga BR:bad-email', 'AS-Kharga BR:bad-hours', 'AS-Kharga BR:no-supervisor', 'AS-Kharga BR:same-address', 'XX-Nowhere BR:bad-map', 'XX-Nowhere BR:new-branch', 'XX-Nowhere BR:no-address', 'XX-Nowhere BR:no-hours', 'XX-Nowhere BR:no-manager', 'XX-Nowhere BR:no-supervisor'], 'issues')
+// Editing in the dashboard
+const asyut = recordOf(p, 'AS-Asyut DC')!
+for (const b of p.info) {
+  const r = recordOf(p, b.code)!
+  eq(fromBranchForm(toBranchForm(r), r), { info: { ...r.info, edited: true }, people: r.people }, `${b.code}: opening and saving changes nothing`)
+}
+const midnight = { info: { ...asyut.info, hours: [480, 1440] as [number, number] }, people: [] }
+eq(fromBranchForm(toBranchForm(midnight), midnight).info.hours, [480, 1440], 'closing at midnight survives editing')
+const form = toBranchForm(asyut)
+const saved = fromBranchForm({ ...form, map: MAP, open: '', close: '', people: [{ ...form.people[0], phones: '٠١٠٠٠٠٠٠٠٠٩، 0100 000 0008' }, { ...form.people[1], name: '', id: '', phones: '', email: '' }] }, asyut)
+eq([saved.info.check ?? null, saved.info.hours, saved.people.map((x) => x.phones)], [null, null, [['01000000009', '01000000008']]], 'a new link clears the doubt; emptied supervisor goes; phones are cleaned')
+eq(gapsOf(saved.info, saved.people), ['no-supervisor', 'no-hours'], 'gaps after editing')
+eq(fromBranchForm({ ...form, confirmed: ['map'] }, asyut).info.check ?? null, null, 'a confirmed doubt is dropped')
+const badForm = { ...form, map: 'https://evil.example/maps', open: '17:00', close: '09:00', people: [{ ...form.people[0], name: '', phones: '12', email: 'x' }, form.people[1]] }
+eq([...branchProblems(badForm, p.info, false)], ['map', 'hours', 'name0', 'phones0', 'email0'], 'form problems')
+const fresh = { ...toBranchForm(null), code: 'فرع  أسيوط' }
+eq([[...branchProblems(fresh, p.info, true)], [...branchProblems({ ...fresh, code: ' ' }, p.info, true)], [...branchProblems({ ...fresh, code: 'فرع الجديدة' }, p.info, true)]], [['twin'], ['code'], []], 'new branch names')
+eq(fromBranchForm({ ...fresh, code: 'فرع الجديدة' }, null).info.code, 'الجديدة', 'the word "branch" is not part of the name')
+const put = putRecord(p, saved)
+eq([put.info.map((b) => b.code), put.staff['AS-Kharga BR'] === p.staff['AS-Kharga BR'], put.staff['AS-Asyut DC'].length], [p.info.map((b) => b.code), true, 1], 'an edit keeps the order and the other branches')
+eq(openIssues(p.issues, put.info, put.staff).filter((i) => i.branch === 'AS-Asyut DC').map((i) => i.code), [], 'fixed notes disappear')
+const dropped = dropRecord(p, 'AS-Asyut DC')
+eq([dropped.info.length, 'AS-Asyut DC' in dropped.staff], [3, false], 'delete')
+
 eq(parseBranchSheet([['Name', 'Phone'], ['a', 'b']]).ok, false, 'an unrelated sheet is refused')
 
 eq([SHIPPED_BRANCHES.length, SHIPPED_BRANCHES.filter((b) => !isNamed(b.code))], [75, []], 'every shipped branch has an Arabic name')

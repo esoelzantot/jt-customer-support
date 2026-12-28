@@ -8,6 +8,7 @@ import { BranchList } from './BranchList.tsx'
 import { BranchMap } from './BranchMap.tsx'
 import { useBranches } from './branchStore.ts'
 import { clearWinner, searchBranches } from './search.ts'
+import { useCairoNow } from './useCairoNow.ts'
 
 const glide = { duration: 0.6, ease: [0.22, 1, 0.36, 1] as const }
 
@@ -32,6 +33,7 @@ export function BranchesPage() {
     setView({ query: next.get('q') ?? '', code: next.get('b') })
   }, [url])
   const { info, staff, loading } = useBranches()
+  const now = useCairoNow()
   const [hovered, setHovered] = useState<string | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
 
@@ -96,8 +98,8 @@ export function BranchesPage() {
         </motion.label>
 
         {!idle && (
-          <div className="pt-8 lg:pt-12">
-            {branch && <BranchDetail key={branch.code} branch={branch} people={staff?.[branch.code] ?? []} staffReady={staff !== null} loading={loading} />}
+          <div className="pt-6">
+            {branch && <BranchDetail key={branch.code} branch={branch} people={staff?.[branch.code] ?? []} staffReady={staff !== null} loading={loading} now={now} />}
             {searching && <p role="status" className={hits.length ? 'sr-only' : 'text-xl'}>{t(hits.length ? 'branches.results' : 'branches.none', { count: hits.length, q: query })}</p>}
             {others.length > 0 && (
               <div className={clsx(branch && 'mt-12')}>

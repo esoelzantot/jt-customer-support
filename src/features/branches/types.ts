@@ -13,6 +13,8 @@ export type BranchInfo = {
   hoursText?: string
   /** Fields that look wrong in the sheet and shouldn't be passed to a customer unchecked. */
   check?: ('address' | 'map')[]
+  /** Changed by hand in the dashboard, so it may differ from the uploaded sheet. */
+  edited?: true
 }
 
 export type Person = { role: 'manager' | 'supervisor' | string; name: string; id: string; phones: string[]; email: string }
