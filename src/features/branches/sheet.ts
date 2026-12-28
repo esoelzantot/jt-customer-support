@@ -32,10 +32,10 @@ const UNITS: Record<string, string> = { project: 'Drop points', hub: 'HUB' }
 const clean = (s = '') => s.replace(/\s+/g, ' ').trim()
 const personName = (s: string) => clean(s.replace(/[@,]/g, ' '))
 const phonesIn = (s: string) => (s.match(/\d[\d ]{8,}\d/g) ?? []).map((p) => p.replace(/ /g, ''))
-const isEmail = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s)
+export const isEmail = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s)
 
 /** Only real Google Maps links become clickable. */
-function mapLink(s: string) {
+export function mapLink(s: string) {
   try {
     const u = new URL(clean(s))
     return u.protocol === 'https:' && /^(maps\.app\.goo\.gl|goo\.gl|share\.google|(www\.|maps\.)?google\.com)$/.test(u.hostname) ? u.href : ''
@@ -43,6 +43,9 @@ function mapLink(s: string) {
     return ''
   }
 }
+/** Opens an area without a pin on the branch. */
+export const isDoubtfulMap = (url: string) => /\/maps\/@/.test(url)
+
 /** Words found in every other address. */
 const COMMON = new Set(['شارع', 'بجوار', 'امام', 'خلف', 'من', 'رقم', 'العقار', 'مدرسه', 'مسجد', 'طريق', 'الطريق', 'منطقه', 'محافظه', 'مدينه', 'مول', 'الحي', 'محل', 'المحل', 'تجاري', 'التجاري', 'بالدور', 'الدور', 'الارضي'])
 const words = (s: string) => new Set(normalize(s).split(' ').filter((w) => (w.length > 1 || /\d/.test(w)) && !COMMON.has(w)))
@@ -112,7 +115,7 @@ export function parseBranchSheet(grid: Grid): ParsedBranches {
       note('bad-hours', b.hoursText)
     } else if (!hours) note('no-hours')
     if (!map) note('bad-map', at('map'))
-    else if (/\/maps\/@/.test(map)) {
+    else if (isDoubtfulMap(map)) {
       b.check = ['map']
       note('map-no-pin')
     }
