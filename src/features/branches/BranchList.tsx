@@ -1,31 +1,27 @@
-import { useTranslation } from 'react-i18next'
 import clsx from 'clsx'
-import { isOpenAt } from './hours.ts'
 import { arabicName, governorateOf } from './names.ts'
 import type { BranchInfo } from './types.ts'
 
-type Props = { list: BranchInfo[]; now: number; hovered: string | null; onHover: (code: string | null) => void; onPick: (code: string) => void }
+type Props = { list: BranchInfo[]; hovered: string | null; onHover: (code: string | null) => void; onPick: (code: string) => void }
 
-export function BranchList({ list, now, hovered, onHover, onPick }: Props) {
-  const { t } = useTranslation()
+export function BranchList({ list, hovered, onHover, onPick }: Props) {
   return (
-    <ul className="-mx-3">
-      {list.map((b) => {
-        const open = b.hours && isOpenAt(b.hours, now)
+    <ul>
+      {list.map(({ code }) => {
+        const [name, governorate] = [arabicName(code), governorateOf(code)]
         return (
-          <li key={b.code}>
+          <li key={code}>
             <button
               type="button"
-              onClick={() => onPick(b.code)}
-              onMouseEnter={() => onHover(b.code)}
+              onClick={() => onPick(code)}
+              onMouseEnter={() => onHover(code)}
               onMouseLeave={() => onHover(null)}
-              onFocus={() => onHover(b.code)}
+              onFocus={() => onHover(code)}
               onBlur={() => onHover(null)}
-              className={clsx('flex min-h-14 w-full items-center gap-3 rounded-2xl px-3 text-start transition-colors', hovered === b.code && 'bg-cream')}
+              className={clsx('flex min-h-12 w-full items-baseline gap-3 py-2 text-start text-2xl font-bold transition-colors', hovered === code && 'text-brand-700')}
             >
-              <span className="text-lg font-bold">{arabicName(b.code)}</span>
-              <span className="text-ink-500">{governorateOf(b.code) !== arabicName(b.code) && governorateOf(b.code)}</span>
-              {b.hours && <span className={clsx('ms-auto shrink-0 text-sm', open ? 'font-semibold text-emerald-700' : 'text-ink-500')}>{t(open ? 'branches.open' : 'branches.closed')}</span>}
+              {name}
+              {governorate !== name && <span className="text-base font-normal text-ink-500">{governorate}</span>}
             </button>
           </li>
         )
