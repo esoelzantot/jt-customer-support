@@ -16,6 +16,7 @@ export const router = createBrowserRouter([
       { path: 'guides/:section', element: <SectionPage /> },
       { path: 'rates', lazy: async () => ({ Component: (await import('@/features/rates/RatesPage.tsx')).RatesPage }) },
       { path: 'coverage', lazy: async () => ({ Component: (await import('@/features/coverage/CoveragePage.tsx')).CoveragePage }) },
+      { path: 'branches', lazy: async () => ({ Component: (await import('@/features/branches/BranchesPage.tsx')).BranchesPage }) },
       { path: '*', element: <NotFoundPage /> },
     ],
   },
@@ -29,6 +30,7 @@ export const router = createBrowserRouter([
         children: [
           { index: true, lazy: async () => ({ Component: (await admin()).AdminDashboard }) },
           { path: 'coverage', lazy: async () => ({ Component: (await admin()).AdminCoveragePage }) },
+          { path: 'branches', lazy: async () => ({ Component: (await admin()).AdminBranchesPage }) },
           { path: ':section', lazy: async () => ({ Component: (await admin()).AdminCollectionPage }) },
         ],
       },

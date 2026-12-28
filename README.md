@@ -17,7 +17,8 @@ npm run dev
 | `npm run lint` | Oxlint |
 | `npm run emulators` | Firebase emulators (Auth, Firestore, Storage, Hosting) — needs `firebase-tools` |
 | `npm run test:search` / `test:sheet` | Coverage search, and Excel import + diff |
-| `npm run test:rules` | Coverage security rules (emulators must be running) |
+| `npm run test:branches` | Branches sheet import, working hours and branch search |
+| `npm run test:rules` | Coverage and branches security rules (emulators must be running) |
 | `npm run bench:search` | How well the coverage search copes with misspellings |
 | `npm run deploy` | Build and deploy to Firebase Hosting |
 
@@ -46,6 +47,9 @@ Arabic stays upright automatically).
 
 Collections: `ticketCategories`, `financialInquiries`, `newOrderProcedures` (public read, admin write) and
 `admins/{uid}` (admin flag). Anything else is denied. Storage is fully locked for now.
+
+`branches/current` holds the published branches sheet, including the staff contacts shown on `/branches` (public read, admin write).
+This repository is public, so never commit staff contacts: upload the sheet at `/admin/branches` instead.
 
 Deploy rules with `firebase deploy --only firestore:rules`.
 

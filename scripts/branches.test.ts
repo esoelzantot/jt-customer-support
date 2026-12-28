@@ -1,0 +1,57 @@
+/** Branch sheet import, working hours and branch search:  npm run test:branches   (people below are made up) */
+import { parseHours } from '../src/features/branches/hours.ts'
+import { isNamed } from '../src/features/branches/names.ts'
+import { clearWinner, searchBranches } from '../src/features/branches/search.ts'
+import { parseBranchSheet } from '../src/features/branches/sheet.ts'
+import { SHIPPED_BRANCHES } from '../src/features/branches/shipped.ts'
+
+let failed = 0
+let count = 0
+const eq = (got: unknown, want: unknown, label: string) => {
+  count++
+  if (JSON.stringify(got) === JSON.stringify(want)) return
+  failed++
+  console.log(`FAIL ${label}\n   got  ${JSON.stringify(got)}\n   want ${JSON.stringify(want)}`)
+}
+
+for (const [text, want] of [
+  ['9:30am : 5:30 PM', [570, 1050]],
+  ['8:00 AM : 12:00 AM', [480, 1440]],
+  ['9 AM To 12 AM', [540, 1440]],
+  ['from 8.30 am to 11 pm ', [510, 1380]],
+  ['7:30 am :10:00 PM', [450, 1320]],
+  ['9:00 TO 18:00 ', [540, 1080]],
+  ['', null],
+  ['24 hours', null],
+  ['5 pm to 9 am', null],
+] as const) eq(parseHours(text), want, `hours "${text}"`)
+
+const HEAD = ['Area', 'BR Name', 'BR MNG Name', 'BR MNG ID', 'BR MNG Phone Number', 'BR MNG Email', 'Operation SPV Name', ' Operation SPV ID', ' Operation SPV Phone Number', ' Operation SPV Email', ' BR Google Address Location', 'BR Address Location', 'Branch working hours']
+const MAP = 'https://maps.app.goo.gl/abc'
+const p = parseBranchSheet([
+  HEAD,
+  ['South AG', 'AS-Asyut DC', '@Test ,One', '00000001', '01000000001 - 01000000002', ' one@jtexpress-eg.com', '@Test Two', '00000002', '01000000003', 'two@other.com', 'https://www.google.com/maps/@27.1,31.1,399m', 'اسيوط - فريال - ابراج الموالح - برج 5', '9:30am : 5:30 PM'],
+  ['South AG', 'AS-Kharga BR', '@Test Three', '00000003', '01000000004', '@Test Three', '', '', '', '', MAP, 'منطقه فريال - ابراج الموالج- برج 5', 'always'],
+  ['South AG', 'XX-Nowhere BR', '', '', '', '', '', '', '', '', 'javascript:alert(1)', '', ''],
+  ['Project', 'Drop point MNG', '@Test Four', '00000004', '01000000005', '', '', '', '', '', MAP, 'مسطرد', '9:00 TO 17:00'],
+  ['Project', 'Project SPV', '@Test Five', '00000005', '01000000006', '', '', '', '', '', MAP, 'مسطرد', '9:00 TO 17:00'],
+])
+if (!p.ok) throw new Error('not parsed')
+eq(p.info.map((b) => [b.code, b.hours, b.check ?? null, b.map !== '']), [['AS-Asyut DC', [570, 1050], ['map'], true], ['AS-Kharga BR', null, ['address'], true], ['XX-Nowhere BR', null, null, false], ['Drop points', [540, 1020], null, true]], 'rows, doubtful fields, unsafe link dropped')
+eq(p.staff['AS-Asyut DC'][0], { role: 'manager', name: 'Test One', id: '00000001', phones: ['01000000001', '01000000002'], email: 'one@jtexpress-eg.com' }, 'person')
+eq([p.staff['AS-Kharga BR'].map((x) => x.email), p.staff['Drop points'].map((x) => x.role)], [[''], ['Drop point MNG', 'Project SPV']], 'a name is not an email; management rows are grouped')
+eq(p.issues.map((i) => `${i.branch}:${i.code}`).sort(), ['AS-Asyut DC:map-no-pin', 'AS-Asyut DC:other-domain', 'AS-Kharga BR:bad-email', 'AS-Kharga BR:bad-hours', 'AS-Kharga BR:no-supervisor', 'AS-Kharga BR:same-address', 'XX-Nowhere BR:bad-map', 'XX-Nowhere BR:new-branch', 'XX-Nowhere BR:no-address', 'XX-Nowhere BR:no-hours', 'XX-Nowhere BR:no-manager', 'XX-Nowhere BR:no-supervisor'], 'issues')
+eq(parseBranchSheet([['Name', 'Phone'], ['a', 'b']]).ok, false, 'an unrelated sheet is refused')
+
+eq([SHIPPED_BRANCHES.length, SHIPPED_BRANCHES.filter((b) => !isNamed(b.code))], [75, []], 'every shipped branch has an Arabic name')
+eq(/01\d{9}|@jt/.test(JSON.stringify(SHIPPED_BRANCHES)), false, 'no staff contacts in the shipped copy')
+
+const best = (q: string) => clearWinner(searchBranches(SHIPPED_BRANCHES, q))?.code ?? null
+for (const [q, want] of [
+  ['اسوان', 'AS-Aswan DC'], ['فرع المعادى', 'CA-AL Maadi BR'], ['maadi', 'CA-AL Maadi BR'], ['mansora', 'MA-Mansoura DC'], ['سوهااج', 'AS-Sohag DC'],
+  ['شرم الشيخ', 'IS-El Tor BR'], ['دكرنس', 'MA-Minet elnasr BR'], ['اكتوبر', 'GI-October BR'], ['lkw,vi', 'MA-Mansoura DC'],
+  ['حدائق', null], ['القاهرة', null], ['kafr', null], ['', null],
+] as const) eq(best(q), want, `search "${q}"`)
+
+console.log(`${count - failed}/${count} passed`)
+process.exit(failed ? 1 : 0)

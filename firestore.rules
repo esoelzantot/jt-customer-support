@@ -63,6 +63,15 @@ service cloud.firestore {
       }
     }
 
+    // Branch information, including the staff contacts shown on the public /branches page.
+    match /branches/current {
+      allow get: if true;
+      allow create, update: if isAdmin()
+        && request.resource.data.info is string && request.resource.data.staff is string
+        && request.resource.data.sourceFile is string
+        && request.resource.data.count is int && request.resource.data.count > 0;
+    }
+
     // Everything else stays locked.
     match /{document=**} {
       allow read, write: if false;

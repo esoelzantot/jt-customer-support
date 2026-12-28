@@ -1,4 +1,4 @@
-/** Coverage security rules. Needs the emulators running and seeded:  npm run seed:emulator && node scripts/coverage-rules.test.mjs */
+/** Coverage and branches security rules. Needs the emulators running and seeded:  npm run seed:emulator && node scripts/coverage-rules.test.mjs */
 import { TEST_USERS } from './seed-emulator.mjs'
 
 const DOCS = 'http://127.0.0.1:8080/v1/projects/demo-jt-express/databases/(default)/documents'
@@ -35,6 +35,17 @@ await expect('visitor cannot read history', call('visitor', `/coverageVersions/$
 await expect('non-admin cannot list history', call('agent', '/coverageVersions'), 403)
 await expect('admin lists history', call('admin', '/coverageVersions'), 200)
 await expect('visitor cannot overwrite a chunk', commit('visitor', { [`coverageVersions/${id}/chunks/0`]: { revision: 2, rows: '[]' } }), 403)
+
+const sheet = { info: '[]', staff: '{}', sourceFile: 'test.xlsx', count: 1 }
+await expect('visitor cannot publish branches', commit('visitor', { 'branches/current': sheet }), 403)
+await expect('non-admin cannot publish branches', commit('agent', { 'branches/current': sheet }), 403)
+await expect('admin cannot publish an empty branches sheet', commit('admin', { 'branches/current': { ...sheet, count: 0 } }), 403)
+await expect('admin publishes branches', commit('admin', { 'branches/current': sheet }), 200)
+await expect('visitor reads branches', call('visitor', '/branches/current'), 200)
+await expect('nobody deletes branches', commit('admin', { 'branches/current': null }), 403)
+await expect('other branch documents stay locked', call('admin', '/branches/other'), 403)
+await fetch(`${DOCS}/branches/current`, { method: 'DELETE', headers: { Authorization: 'Bearer owner' } })
+
 await commit('admin', { [`coverageVersions/${id}/chunks/0`]: null })
 await fetch(`${DOCS}/coverageVersions/${id}`, { method: 'DELETE', headers: { Authorization: 'Bearer owner' } })
 process.exit(failed ? 1 : 0)

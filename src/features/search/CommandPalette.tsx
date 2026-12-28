@@ -8,9 +8,11 @@ import { isLatin, matches } from '@/features/guides/search'
 import type { LocalizedText } from '@/features/guides/types'
 import { useGuideCollection } from '@/features/guides/useGuideCollection'
 import { useLocalized } from '@/features/guides/useLocalized'
-import { CalculatorIcon, MapPinIcon } from '@/components/icons/GuideIcons'
+import { CalculatorIcon, MapPinIcon, StoreIcon } from '@/components/icons/GuideIcons'
 import type { AreaInfo, CoverageIndex } from '@/features/coverage/areaSearch.ts'
 import { branchName } from '@/features/coverage/branches.ts'
+import { arabicName, governorateOf } from '@/features/branches/names.ts'
+import type { BranchHit } from '@/features/branches/search.ts'
 import { checkItem } from '@/features/new-order/prohibited'
 import { Highlight } from '@/features/tickets/Highlight'
 
@@ -18,7 +20,7 @@ type Props = { open: boolean; initialQuery: string; onClose: () => void }
 
 type Result = {
   id: string
-  group: 'prohibited' | 'coverage' | 'sections' | 'tickets' | 'financial' | 'newOrder'
+  group: 'prohibited' | 'branches' | 'coverage' | 'sections' | 'tickets' | 'financial' | 'newOrder'
   title: string
   meta?: string
   icon: string | React.ReactNode
@@ -50,12 +52,16 @@ function Palette({ initialQuery, onClose }: Omit<Props, 'open'>) {
   // The remote-areas list and its search engine load only once someone actually types.
   const [wantsCoverage, setWantsCoverage] = useState(initialQuery.trim().length > 1)
   const [coverage, setCoverage] = useState<CoverageIndex | null>(null)
+  const [findBranches, setFindBranches] = useState<((q: string) => BranchHit[]) | null>(null)
   useEffect(() => {
     if (!wantsCoverage) return
     let alive = true
     let stop: (() => void) | undefined
     void import('@/features/coverage/coverageStore.ts').then((m) => {
       if (alive) stop = m.watchCoverage((s) => setCoverage(s.status === 'ready' ? s.index : null))
+    })
+    void Promise.all([import('@/features/branches/search.ts'), import('@/features/branches/shipped.ts')]).then(([{ searchBranches }, { SHIPPED_BRANCHES }]) => {
+      if (alive) setFindBranches(() => (q: string) => searchBranches(SHIPPED_BRANCHES, q))
     })
     return () => {
       alive = false
@@ -74,6 +80,9 @@ function Palette({ initialQuery, onClose }: Omit<Props, 'open'>) {
     }))
     if (matches(`${t('coverage.title')} ${t('coverage.searchKeywords')}`, query)) {
       sections.push({ id: 'section-coverage', group: 'sections', title: t('coverage.title'), meta: t('coverage.short'), icon: <MapPinIcon className="size-5" />, to: '/coverage' })
+    }
+    if (matches(`${t('branches.title')} ${t('branches.searchKeywords')}`, query)) {
+      sections.push({ id: 'section-branches', group: 'sections', title: t('branches.title'), meta: t('branches.short'), icon: <StoreIcon className="size-5" />, to: '/branches' })
     }
     if (matches(`${t('rates.title')} ${t('rates.searchKeywords')}`, query)) {
       sections.push({ id: 'section-rates', group: 'sections', title: t('rates.title'), meta: t('rates.short'), icon: <CalculatorIcon className="size-5" />, to: '/rates' })
@@ -152,8 +161,20 @@ function Palette({ initialQuery, onClose }: Omit<Props, 'open'>) {
       })
     }
 
-    return [...prohibited, ...areaHits, ...sections, ...tickets.slice(0, query ? 40 : 6), ...financial.slice(0, query ? 20 : 4), ...steps.slice(0, query ? 20 : 3)]
-  }, [data, inquiries, orderSteps, coverage, query, t, l])
+    const branches: Result[] = (query.trim().length > 1 ? (findBranches?.(query) ?? []) : [])
+      .filter((h) => h.by === 'name')
+      .slice(0, 3)
+      .map(({ branch }) => ({
+        id: `branch-${branch.code}`,
+        group: 'branches' as const,
+        title: arabicName(branch.code),
+        meta: branch.address || (governorateOf(branch.code) ?? undefined),
+        icon: <StoreIcon className="size-5" />,
+        to: `/branches?b=${encodeURIComponent(branch.code)}`,
+      }))
+
+    return [...prohibited, ...branches, ...areaHits, ...sections, ...tickets.slice(0, query ? 40 : 6), ...financial.slice(0, query ? 20 : 4), ...steps.slice(0, query ? 20 : 3)]
+  }, [data, inquiries, orderSteps, coverage, findBranches, query, t, l])
 
   const safeActive = Math.min(active, Math.max(results.length - 1, 0))
 
