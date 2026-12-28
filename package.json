@@ -14,6 +14,7 @@
     "import:content": "node --env-file-if-exists=.env.local scripts/import-content.mjs",
     "test:search": "node --no-warnings scripts/coverage-search.test.ts",
     "test:sheet": "node --no-warnings scripts/coverage-sheet.test.ts",
+    "test:branches": "node --no-warnings scripts/branches.test.ts",
     "test:rules": "node scripts/coverage-rules.test.mjs",
     "bench:search": "node --no-warnings scripts/coverage-search.bench.ts",
     "deploy": "npm run build && firebase deploy"

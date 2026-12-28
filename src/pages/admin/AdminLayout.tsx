@@ -2,7 +2,7 @@ import { Link, NavLink, Outlet } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import clsx from 'clsx'
 import { Logo } from '@/components/brand/Logo'
-import { MapPinIcon } from '@/components/icons/GuideIcons'
+import { MapPinIcon, StoreIcon } from '@/components/icons/GuideIcons'
 import { LanguageSwitch } from '@/components/layout/LanguageSwitch'
 import { useAuth } from '@/features/auth/authContext'
 import { RequireAdmin } from '@/features/auth/RequireAdmin'
@@ -62,6 +62,12 @@ export function AdminLayout() {
                   <NavLink to="/admin/coverage" className={linkClass}>
                     <MapPinIcon className="size-5" />
                     {t('coverage.title')}
+                  </NavLink>
+                </li>
+                <li>
+                  <NavLink to="/admin/branches" className={linkClass}>
+                    <StoreIcon className="size-5" />
+                    {t('branches.title')}
                   </NavLink>
                 </li>
               </ul>
