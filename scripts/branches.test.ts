@@ -3,7 +3,8 @@ import { linkAreas, parseAreaSheet } from '../src/features/branches/areas.ts'
 import { branchProblems, fromBranchForm, gapsOf, openIssues, toBranchForm } from '../src/features/branches/branchForm.ts'
 import { parseHours } from '../src/features/branches/hours.ts'
 import { isNamed } from '../src/features/branches/names.ts'
-import { answer, createPlaceIndex } from '../src/features/branches/placeSearch.ts'
+import { buildWorld } from '../src/features/areas/layout.ts'
+import { answer, createPlaceIndex } from '../src/features/areas/placeSearch.ts'
 import { dropRecord, putRecord, recordOf } from '../src/features/branches/records.ts'
 import { clearWinner, searchBranches } from '../src/features/branches/search.ts'
 import { parseBranchSheet } from '../src/features/branches/sheet.ts'
@@ -108,23 +109,33 @@ eq([parseAreaSheet([HEAD], []).ok, parseBranchSheet([AREA_HEAD]).ok], [false, fa
 const linked = linkAreas(SHIPPED_BRANCHES, areaSheet.groups)
 eq([linked.groups.filter((g) => g.branch === 'AL-ABIS BR').length, linked.info.length - SHIPPED_BRANCHES.length], [1, 1], 'DC and BR are one branch; an unknown branch gets an entry')
 const findPlaces = createPlaceIndex(linked.groups)
-const ask = (q: string) => {
-  const a = answer(linked.info, findPlaces, q)
-  return [a.branch?.code ?? null, a.places.filter((h) => h.match !== 'part').map((h) => h.group.branch).sort()]
+const serving = (g: string) => new Set(linked.groups.filter((x) => x.governorate === g).map((x) => x.branch))
+const ask = (q: string, picked: string | null = null) => {
+  const a = answer(linked.info, findPlaces, q, picked, serving)
+  return a.kind === 'branch' ? a.branch.code : a.kind === 'governorate' ? a.name : a.kind === 'choice' ? [a.guess, a.places.map((h) => h.group.branch).sort()] : a.kind
 }
 for (const [q, want] of [
-  ['الروضه', [null, ['MA-Damietta BR', 'SH-Fakous BR']]],
-  ['الروضة فارسكور', ['MA-Damietta BR', ['MA-Damietta BR']]],
-  ['الكاشف', ['MA-Damietta BR', []]],
-  ['الزقازيق', [null, ['SH-Hay El Zohor BR']]],
-  ['فرع الزقازيق', ['SH-Zagazig DC', []]],
-  ['سيدي بشر قبلى', [null, ['AL-Mandara BR', 'AL-Siouf BR']]],
-  ['بنايوص', [null, ['SH-Hay El Zohor BR']]],
-  ['القاهرة', [null, []]],
-  ['فايده كامل', ['CA-elbasateen DC', ['CA-elbasateen DC']]],
+  ['الروضه', [false, ['MA-Damietta BR', 'SH-Fakous BR']]],
+  ['الروضة فارسكور', 'MA-Damietta BR'],
+  ['الكاشف', 'MA-Damietta BR'],
+  ['الزقازيق', 'SH-Hay El Zohor BR'],
+  ['طناش', 'GI-Tanash BR'],
+  ['سيدي بشر قبلى', [false, ['AL-Mandara BR', 'AL-Siouf BR']]],
+  ['بنايوص', [true, ['SH-Hay El Zohor BR']]],
+  ['محافظة الشرقية', 'الشرقية'],
+  ['القاهرة', 'القاهرة'],
+  ['محافظة دمياط', 'MA-Damietta BR'],
+  ['فايده كامل', 'CA-elbasateen DC'],
+  ['ظظظظظ', 'none'],
+  ['', 'empty'],
 ] as const) eq(ask(q), want, `ask "${q}"`)
-eq(answer(linked.info, findPlaces, 'محافظة الشرقية').governorate, 'الشرقية', 'governorate')
-eq(answer(SHIPPED_BRANCHES, createPlaceIndex([]), 'اسوان').branch?.code, 'AS-Aswan DC', 'without the areas sheet the search works as before')
+eq([ask('سيدي بشر قبلي', 'AL-Siouf BR'), ask('', 'AS-Aswan DC')], ['AL-Siouf BR', 'AS-Aswan DC'], 'a picked branch settles it')
+for (const [aspect, room] of [[1, 6.5], [0.75, 9]]) {
+  const world = buildWorld(linked.groups, aspect, room, 3)
+  const dots = world.provinces.flatMap((p) => p.clusters.flatMap((c) => c.dots))
+  const apart = world.provinces.every((a, i) => world.provinces.every((b, j) => i === j || Math.hypot(a.x - b.x, a.y - b.y) > a.r + b.r))
+  eq([dots.length, apart], [areaSheet.count, true], `every line is one dot and governorates don't overlap (${aspect})`)
+}
 
 console.log(`${count - failed}/${count} passed`)
 process.exit(failed ? 1 : 0)

@@ -42,6 +42,14 @@ export const StoreIcon: IconComponent = (p) => (
   </svg>
 )
 
+/** A branch and the areas around it. */
+export const AreasIcon: IconComponent = (p) => (
+  <svg {...base} {...p}>
+    <circle cx="12" cy="12" r="3.2" />
+    <path d="M12 3.5h.01M18 6h.01M20.5 12h.01M18 18h.01M12 20.5h.01M6 18h.01M3.5 12h.01M6 6h.01" strokeWidth="2.8" />
+  </svg>
+)
+
 export const CalculatorIcon: IconComponent = (p) => (
   <svg {...base} {...p}>
     <rect x="4" y="2.5" width="16" height="19" rx="3" />

@@ -3,12 +3,9 @@ import { motion } from 'motion/react'
 import { useTranslation } from 'react-i18next'
 import clsx from 'clsx'
 import { MapPinIcon } from '@/components/icons/GuideIcons'
-import { normalize } from '../coverage/text.ts'
 import { clock, DAY, isOpenAt } from './hours.ts'
 import { arabicName, governorateOf, splitCode } from './names.ts'
-import type { AreaGroup, BranchInfo, Person } from './types.ts'
-import { whereOf, type PlaceHit } from './placeSearch.ts'
-import { BranchAreas } from './BranchAreas.tsx'
+import type { BranchInfo, Person } from './types.ts'
 import { useCopy } from './useCopy.ts'
 
 function CopyButton({ text, what }: { text: string; what: string }) {
@@ -54,23 +51,14 @@ function Contact({ role, person }: { role: string; person?: Person }) {
 
 const Doubt = ({ children }: { children: ReactNode }) => <p className="mt-3 rounded-2xl bg-amber-100 px-4 py-3 text-sm text-amber-950">{children}</p>
 
-type Props = { branch: BranchInfo; people: Person[]; staffReady: boolean; loading: boolean; now: number
-  /** What the branch serves; null = the areas sheet isn't published. */
-  groups: AreaGroup[] | null
-  /** The searched places that led here. */
-  places: PlaceHit[]
-  onGovernorate: (name: string) => void
-}
+type Props = { branch: BranchInfo; people: Person[]; staffReady: boolean; loading: boolean; now: number }
 
-export function BranchDetail({ branch, people, staffReady, loading, now, groups, places, onGovernorate }: Props) {
+export function BranchDetail({ branch, people, staffReady, loading, now }: Props) {
   const { t } = useTranslation()
   const { copied, copy } = useCopy()
   const name = arabicName(branch.code)
   const unit = branch.region === 'project' || branch.region === 'hub'
   const title = unit ? name : t(splitCode(branch.code).type === 'DC' ? 'branches.dcName' : 'branches.brName', { name })
-  const governorate = governorateOf(branch.code)
-  // "المعادي is served by the Maadi branch" goes without saying.
-  const ledHere = places.filter((p) => normalize(p.name) !== normalize(name)).slice(0, 3)
   const time = (m: number) => clock(m, t('branches.am'), t('branches.pm'))
   const { hours } = branch
   const range = hours ? t('branches.hoursRange', { from: time(hours[0]), to: time(hours[1]) }) : branch.hoursText
@@ -79,11 +67,7 @@ export function BranchDetail({ branch, people, staffReady, loading, now, groups,
 
   return (
     <motion.article initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }} aria-labelledby="branch-name" className="rounded-[2rem] bg-white px-5 py-7 sm:px-8 sm:py-8">
-      {ledHere.length > 0 ? (
-        ledHere.map((p, i) => <p key={i} className="text-ink-700">{t('branches.belongsTo', { place: t('branches.inPlace', { name: p.name, where: whereOf(p) }) })}</p>)
-      ) : !unit && governorate && governorate !== name && (
-        groups ? <button type="button" onClick={() => onGovernorate(governorate)} aria-label={t('branches.openGovernorate', { name: governorate })} className="-my-1 min-h-8 text-ink-500 underline decoration-ink-300 underline-offset-4 hover:text-brand-700">{governorate}</button> : <p className="text-ink-500">{governorate}</p>
-      )}
+      {!unit && governorateOf(branch.code) !== name && <p className="text-ink-500">{governorateOf(branch.code)}</p>}
       <h2 id="branch-name" className="text-3xl leading-tight font-bold sm:text-4xl sm:leading-tight">{title}</h2>
       <p className="mt-3 max-w-[56ch] leading-7 text-ink-700">{branch.address || t('branches.noAddress')}</p>
       {branch.check?.includes('address') && <Doubt>{t('branches.checkAddress')}</Doubt>}
@@ -127,8 +111,6 @@ export function BranchDetail({ branch, people, staffReady, loading, now, groups,
           (['manager', 'supervisor'] as const).map((role) => <Contact key={role} role={t(`branches.${role}`)} person={people.find((p) => p.role === role)} />)
         )}
       </div>
-
-      {groups && !unit && <BranchAreas groups={groups} places={places} home={governorate} />}
     </motion.article>
   )
 }

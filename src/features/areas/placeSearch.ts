@@ -1,7 +1,7 @@
 import { contains, lettersOf, needleOf, type Letters } from '../coverage/contains.ts'
 import { fromEnglishKeyboard, hasArabic, normalize, slack, soundOfArabic, soundOfLatin, spellingDistance, stem } from '../coverage/text.ts'
-import { clearWinner, searchBranches, type BranchHit } from './search.ts'
-import type { AreaGroup, BranchInfo } from './types.ts'
+import { clearWinner, searchBranches } from '../branches/search.ts'
+import type { AreaGroup, BranchInfo } from '../branches/types.ts'
 
 /** exact = this is the place · part = its name contains the query · guess = a likely misspelling */
 export type PlaceHit = { kind: 'city' | 'area'; name: string; group: AreaGroup; match: 'exact' | 'part' | 'guess'; score: number }
@@ -90,47 +90,44 @@ export function createPlaceIndex(groups: AreaGroup[]) {
   }
 }
 
-export type Answer = {
-  /** The one branch the query leads to, if there is one. */
-  branch: BranchInfo | null
-  places: PlaceHit[]
-  governorate: string | null
-  /** Branches found by their own name, address or governorate. */
-  named: BranchHit[]
-}
+export type Answer =
+  | { kind: 'empty' }
+  | { kind: 'none' }
+  /** One branch is responsible; `places` led to it, or it was opened by itself. */
+  | { kind: 'branch'; branch: BranchInfo; places: PlaceHit[] }
+  | { kind: 'governorate'; name: string }
+  /** Several places fit. `guess`: nothing is written like that, these are close. */
+  | { kind: 'choice'; places: PlaceHit[]; guess: boolean }
 
-/** Puts "a branch called …" and "an area called …" together. */
-export function answer(info: BranchInfo[], findPlaces: (q: string) => PlaceResult, query: string): Answer {
-  const all = searchBranches(info, query)
-  let { hits: places, governorate } = findPlaces(query)
-  const strong = all.some((h) => h.score > 55)
-  // Never offer a guess next to a real match.
-  if (strong) places = places.filter((h) => h.match !== 'guess')
-  const named = !strong && places.some((h) => h.match !== 'guess') ? [] : all
-  const exact = places.filter((h) => h.match === 'exact')
-  // "القاهرة" is the governorate, not everything with القاهرة in its name.
-  if (governorate) places = exact
+/** What the page should say for a query, given the branch that was picked for it, if any. */
+export function answer(info: BranchInfo[], find: (q: string) => PlaceResult, query: string, picked: string | null, serving: (governorate: string) => Set<string>): Answer {
+  const chosen = info.find((b) => b.code === picked)
+  if (!query.trim()) return chosen ? { kind: 'branch', branch: chosen, places: [] } : { kind: 'empty' }
 
-  const only = (hits: PlaceHit[]) => {
-    const codes = new Set(hits.map((h) => h.group.branch))
-    return codes.size === 1 ? (info.find((b) => codes.has(b.code)) ?? null) : null
+  const { hits, governorate } = find(query)
+  const exact = hits.filter((h) => h.match === 'exact')
+  if (chosen) {
+    const here = (exact.length ? exact : hits).filter((h) => h.group.branch === chosen.code)
+    return { kind: 'branch', branch: chosen, places: exact.length ? here : here.slice(0, 1) }
   }
+  const only = (list: PlaceHit[]) => {
+    const codes = new Set(list.map((h) => h.group.branch))
+    return codes.size === 1 ? info.find((b) => codes.has(b.code)) : undefined
+  }
+  // One branch for the whole governorate still answers directly; otherwise the governorate shows all of its branches.
+  if (governorate) {
+    const whole = info.filter((b) => serving(governorate).has(b.code))
+    return whole.length === 1 ? { kind: 'branch', branch: whole[0], places: exact.filter((h) => h.group.governorate === governorate) } : { kind: 'governorate', name: governorate }
+  }
+  const sure = only(exact)
+  if (sure) return { kind: 'branch', branch: sure, places: exact }
+  if (exact.length) return { kind: 'choice', places: hits, guess: false }
+  const guess = hits[0]?.match === 'guess'
+  const single = only(hits)
+  if (single && !guess && hits.length <= 3) return { kind: 'branch', branch: single, places: hits.slice(0, 1) }
+  if (hits.length) return { kind: 'choice', places: hits, guess }
+  // Not a place: maybe the name of a branch.
+  const named = searchBranches(info, query)
   const winner = clearWinner(named)
-  const winnerScore = winner ? named[0].score : 0
-  let branch: BranchInfo | null
-  if (exact.length) {
-    // A city beats a village that shares its name, as long as the branch is called after it too (الفيوم, دمنهور).
-    const city = only(exact.filter((h) => h.kind === 'city'))
-    branch = winnerScore === 100 && city === winner ? winner : only(exact)
-    // The Zagazig branch doesn't serve the city of Zagazig: show both instead of the wrong one.
-    if (winnerScore === 100 && winner !== branch) branch = null
-    // "القاهرة" is also written as a city of one branch; that is not the answer for the whole governorate.
-    if (governorate && branch !== winner) branch = null
-  } else if (winnerScore >= 75) branch = winner
-  else if (governorate) branch = null
-  else if (places.length) branch = places[0].match === 'guess' ? null : only(places)
-  else branch = winner
-  // Shown under the governorate already.
-  if (governorate) places = places.filter((h) => h.kind !== 'city' || normalize(h.name) !== normalize(governorate))
-  return { branch, places, governorate, named }
+  return winner && named[0].score >= 75 ? { kind: 'branch', branch: winner, places: [] } : { kind: 'none' }
 }

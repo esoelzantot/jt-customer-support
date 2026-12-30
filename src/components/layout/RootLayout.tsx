@@ -45,12 +45,12 @@ export function RootLayout() {
           <Link to="/" aria-label={t('nav.home')} className="shrink-0">
             <Logo className="h-6 sm:h-7" />
           </Link>
-          <SectionNav className="ms-4 hidden lg:block" />
-          <div className="ms-auto flex min-w-0 flex-1 justify-end lg:ms-6">
+          <SectionNav className="ms-4 hidden xl:block" />
+          <div className="ms-auto flex min-w-0 flex-1 justify-end xl:ms-6">
             <SearchButton className="w-full max-w-sm lg:max-w-md" />
           </div>
         </div>
-        <SectionNav layoutKey="mobile" className="overflow-x-auto px-3 pb-2 [scrollbar-width:none] lg:hidden" />
+        <SectionNav layoutKey="mobile" className="overflow-x-auto px-3 pb-2 [scrollbar-width:none] xl:hidden" />
       </header>
 
       <main id="main" className="flex-1">
