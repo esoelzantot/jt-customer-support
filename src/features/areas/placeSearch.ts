@@ -1,6 +1,6 @@
 import { contains, lettersOf, needleOf, type Letters } from '../coverage/contains.ts'
 import { fromEnglishKeyboard, hasArabic, normalize, slack, soundOfArabic, soundOfLatin, spellingDistance, stem } from '../coverage/text.ts'
-import { clearWinner, searchBranches } from '../branches/search.ts'
+import { searchBranches } from '../branches/search.ts'
 import type { AreaGroup, BranchInfo } from '../branches/types.ts'
 
 /** exact = this is the place · part = its name contains the query · guess = a likely misspelling */
@@ -90,44 +90,35 @@ export function createPlaceIndex(groups: AreaGroup[]) {
   }
 }
 
-export type Answer =
-  | { kind: 'empty' }
-  | { kind: 'none' }
-  /** One branch is responsible; `places` led to it, or it was opened by itself. */
-  | { kind: 'branch'; branch: BranchInfo; places: PlaceHit[] }
-  | { kind: 'governorate'; name: string }
-  /** Several places fit. `guess`: nothing is written like that, these are close. */
-  | { kind: 'choice'; places: PlaceHit[]; guess: boolean }
+/** A branch the search leads to, and why: the places it serves that match, or nothing but its own name. */
+export type Found = { branch: BranchInfo; places: PlaceHit[]; match: PlaceHit['match'] | 'name' }
+export type Answer = { found: Found[]; governorate: string | null }
 
-/** What the page should say for a query, given the branch that was picked for it, if any. */
-export function answer(info: BranchInfo[], find: (q: string) => PlaceResult, query: string, picked: string | null, serving: (governorate: string) => Set<string>): Answer {
-  const chosen = info.find((b) => b.code === picked)
-  if (!query.trim()) return chosen ? { kind: 'branch', branch: chosen, places: [] } : { kind: 'empty' }
-
+/** Which branches answer a query, surest first. */
+export function answer(info: BranchInfo[], groups: AreaGroup[], find: (q: string) => PlaceResult, query: string): Answer {
   const { hits, governorate } = find(query)
-  const exact = hits.filter((h) => h.match === 'exact')
-  if (chosen) {
-    const here = (exact.length ? exact : hits).filter((h) => h.group.branch === chosen.code)
-    return { kind: 'branch', branch: chosen, places: exact.length ? here : here.slice(0, 1) }
-  }
-  const only = (list: PlaceHit[]) => {
-    const codes = new Set(list.map((h) => h.group.branch))
-    return codes.size === 1 ? info.find((b) => codes.has(b.code)) : undefined
-  }
-  // One branch for the whole governorate still answers directly; otherwise the governorate shows all of its branches.
+  const byCode = new Map(info.map((b) => [b.code, b]))
   if (governorate) {
-    const whole = info.filter((b) => serving(governorate).has(b.code))
-    return whole.length === 1 ? { kind: 'branch', branch: whole[0], places: exact.filter((h) => h.group.governorate === governorate) } : { kind: 'governorate', name: governorate }
+    const serving = [...new Set(groups.filter((g) => g.governorate === governorate).map((g) => g.branch))]
+    return { governorate, found: serving.map((c) => ({ branch: byCode.get(c)!, places: [], match: 'exact' })) }
   }
-  const sure = only(exact)
-  if (sure) return { kind: 'branch', branch: sure, places: exact }
-  if (exact.length) return { kind: 'choice', places: hits, guess: false }
-  const guess = hits[0]?.match === 'guess'
-  const single = only(hits)
-  if (single && !guess && hits.length <= 3) return { kind: 'branch', branch: single, places: hits.slice(0, 1) }
-  if (hits.length) return { kind: 'choice', places: hits, guess }
-  // Not a place: maybe the name of a branch.
-  const named = searchBranches(info, query)
-  const winner = clearWinner(named)
-  return winner && named[0].score >= 75 ? { kind: 'branch', branch: winner, places: [] } : { kind: 'none' }
+  const found = new Map<string, Found>()
+  const add = (code: string, match: Found['match'], place?: PlaceHit) => {
+    const f = found.get(code) ?? { branch: byCode.get(code)!, places: [], match }
+    // Next to the place itself, names that merely contain it are noise.
+    if (place && place.match === f.match) f.places.push(place)
+    found.set(code, f)
+  }
+  const named = searchBranches(info, query).filter((h) => h.by === 'name')
+  const sure = named.filter((h) => h.score >= 75)
+  const real = hits.filter((h) => h.match !== 'guess')
+  for (const h of real.filter((h) => h.match === 'exact')) add(h.group.branch, 'exact', h)
+  // The Zagazig branch doesn't serve the city of Zagazig: it is shown too, but as a name, not as the answer.
+  for (const h of sure) if (!found.has(h.branch.code)) add(h.branch.code, 'name')
+  for (const h of real.filter((h) => h.match === 'part')) if (found.get(h.group.branch)?.match !== 'name') add(h.group.branch, 'part', h)
+  if (!found.size) {
+    for (const h of hits) add(h.group.branch, 'guess', h)
+    for (const h of named) if (!found.has(h.branch.code)) add(h.branch.code, 'name')
+  }
+  return { governorate: null, found: [...found.values()] }
 }

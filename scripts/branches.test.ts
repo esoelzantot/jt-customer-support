@@ -3,7 +3,7 @@ import { linkAreas, parseAreaSheet } from '../src/features/branches/areas.ts'
 import { branchProblems, fromBranchForm, gapsOf, openIssues, toBranchForm } from '../src/features/branches/branchForm.ts'
 import { parseHours } from '../src/features/branches/hours.ts'
 import { isNamed } from '../src/features/branches/names.ts'
-import { buildWorld } from '../src/features/areas/layout.ts'
+import { mosaic } from '../src/features/areas/mosaic.ts'
 import { answer, createPlaceIndex } from '../src/features/areas/placeSearch.ts'
 import { dropRecord, putRecord, recordOf } from '../src/features/branches/records.ts'
 import { clearWinner, searchBranches } from '../src/features/branches/search.ts'
@@ -109,33 +109,26 @@ eq([parseAreaSheet([HEAD], []).ok, parseBranchSheet([AREA_HEAD]).ok], [false, fa
 const linked = linkAreas(SHIPPED_BRANCHES, areaSheet.groups)
 eq([linked.groups.filter((g) => g.branch === 'AL-ABIS BR').length, linked.info.length - SHIPPED_BRANCHES.length], [1, 1], 'DC and BR are one branch; an unknown branch gets an entry')
 const findPlaces = createPlaceIndex(linked.groups)
-const serving = (g: string) => new Set(linked.groups.filter((x) => x.governorate === g).map((x) => x.branch))
-const ask = (q: string, picked: string | null = null) => {
-  const a = answer(linked.info, findPlaces, q, picked, serving)
-  return a.kind === 'branch' ? a.branch.code : a.kind === 'governorate' ? a.name : a.kind === 'choice' ? [a.guess, a.places.map((h) => h.group.branch).sort()] : a.kind
+const ask = (q: string) => {
+  const a = answer(linked.info, linked.groups, findPlaces, q)
+  return [a.governorate, ...a.found.map((f) => `${f.match} ${f.branch.code}`)]
 }
 for (const [q, want] of [
-  ['الروضه', [false, ['MA-Damietta BR', 'SH-Fakous BR']]],
-  ['الروضة فارسكور', 'MA-Damietta BR'],
-  ['الكاشف', 'MA-Damietta BR'],
-  ['الزقازيق', 'SH-Hay El Zohor BR'],
-  ['طناش', 'GI-Tanash BR'],
-  ['سيدي بشر قبلى', [false, ['AL-Mandara BR', 'AL-Siouf BR']]],
-  ['بنايوص', [true, ['SH-Hay El Zohor BR']]],
-  ['محافظة الشرقية', 'الشرقية'],
-  ['القاهرة', 'القاهرة'],
-  ['محافظة دمياط', 'MA-Damietta BR'],
-  ['فايده كامل', 'CA-elbasateen DC'],
-  ['ظظظظظ', 'none'],
-  ['', 'empty'],
+  ['الروضه', [null, 'exact SH-Fakous BR', 'exact MA-Damietta BR']],
+  ['الروضة فارسكور', [null, 'exact MA-Damietta BR']],
+  ['الكاشف', [null, 'part MA-Damietta BR']],
+  ['الزقازيق', [null, 'exact SH-Hay El Zohor BR', 'name SH-Zagazig DC']],
+  ['طناش', [null, 'name GI-Tanash BR']],
+  ['سيدي بشر قبلى', [null, 'exact AL-Mandara BR', 'exact AL-Siouf BR']],
+  ['بنايوص', [null, 'guess SH-Hay El Zohor BR']],
+  ['محافظة الشرقية', ['الشرقية', 'exact SH-Hay El Zohor BR', 'exact SH-Fakous BR']],
+  ['فايده كامل', [null, 'exact CA-elbasateen DC']],
+  ['ظظظظظ', [null]],
 ] as const) eq(ask(q), want, `ask "${q}"`)
-eq([ask('سيدي بشر قبلي', 'AL-Siouf BR'), ask('', 'AS-Aswan DC')], ['AL-Siouf BR', 'AS-Aswan DC'], 'a picked branch settles it')
-for (const [aspect, room] of [[1, 6.5], [0.75, 9]]) {
-  const world = buildWorld(linked.groups, aspect, room, 3)
-  const dots = world.provinces.flatMap((p) => p.clusters.flatMap((c) => c.dots))
-  const apart = world.provinces.every((a, i) => world.provinces.every((b, j) => i === j || Math.hypot(a.x - b.x, a.y - b.y) > a.r + b.r))
-  eq([dots.length, apart], [areaSheet.count, true], `every line is one dot and governorates don't overlap (${aspect})`)
-}
+const boxes = mosaic([9, 5, 3, 3, 1, 1, 1], 900, 600, 6)
+eq(boxes.length, 7, 'one box per weight')
+eq(boxes.every((b, i) => b.x >= 0 && b.y >= 0 && b.x + b.width <= 900 && b.y + b.height <= 600 && boxes.every((o, j) => i === j || b.x + b.width <= o.x || o.x + o.width <= b.x || b.y + b.height <= o.y || o.y + o.height <= b.y)), true, 'boxes stay inside and apart')
+eq(Math.round(boxes[0].x + boxes[0].width), 897, 'the heaviest is on the right')
 
 console.log(`${count - failed}/${count} passed`)
 process.exit(failed ? 1 : 0)
