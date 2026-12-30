@@ -1,7 +1,9 @@
 /** Branch sheet import, working hours and branch search:  npm run test:branches   (people below are made up) */
+import { linkAreas, parseAreaSheet } from '../src/features/branches/areas.ts'
 import { branchProblems, fromBranchForm, gapsOf, openIssues, toBranchForm } from '../src/features/branches/branchForm.ts'
 import { parseHours } from '../src/features/branches/hours.ts'
 import { isNamed } from '../src/features/branches/names.ts'
+import { answer, createPlaceIndex } from '../src/features/areas/placeSearch.ts'
 import { dropRecord, putRecord, recordOf } from '../src/features/branches/records.ts'
 import { clearWinner, searchBranches } from '../src/features/branches/search.ts'
 import { parseBranchSheet } from '../src/features/branches/sheet.ts'
@@ -78,6 +80,50 @@ for (const [q, want] of [
   ['شرم الشيخ', 'IS-El Tor BR'], ['دكرنس', 'MA-Minet elnasr BR'], ['اكتوبر', 'GI-October BR'], ['lkw,vi', 'MA-Mansoura DC'],
   ['حدائق', null], ['القاهرة', null], ['kafr', null], ['', null],
 ] as const) eq(best(q), want, `search "${q}"`)
+
+// Areas sheet: a small made-up version of it
+const AREA_HEAD = ['Province', 'City', 'District/County', 'Branch Name', 'Parent-station', 'Second segment code']
+const areaSheet = parseAreaSheet([
+  AREA_HEAD,
+  ['دمياط', 'فارسكور', 'الروضة', 'MA-Damietta BR', 'M AG', 'X01'],
+  ['دمياط', 'فارسكور', 'الروضة', 'MA-Damietta BR', 'M AG', 'X01'],
+  ['دمياط', 'فارسكور', 'عزبة الكاشف', 'MA-Damietta BR', 'M AG', 'X01'],
+  ['الشرقية', 'فاقوس', 'الروضه', 'SH-Fakous BR', 'M AG', 'X02'],
+  ['الشرقية', 'الزقازيق', 'بنايوس', 'SH-Hay El Zohor BR', 'M AG', 'X03'],
+  ['الشرقية', 'الزقازيق', '', 'SH-Hay El Zohor BR', 'M AG', 'X03'],
+  ['الإسكندرية', 'المنتزه', 'سيدي بشر قبلي', 'AL-Siouf BR', 'M AG', 'X04'],
+  ['الإسكندرية', 'المنتزه', 'سيدى بشر قبلى', 'AL-Mandara BR', 'M AG', 'X04'],
+  ['الإسكندرية', 'المنتزه', '', 'AL-ABIS DC', 'M AG', 'X05'],
+  ['القاهرة', 'البساتين', 'فايدة كامل', 'CA-elbasateen DC', 'C AG', 'X06'],
+  ['القاهرة', 'القاهرة', '', 'CA-Badr BR', 'C AG', 'X07'],
+  ['القاهرة', 'noname', '', 'GI-Project BR', 'C AG', 'X08'],
+  ['القاهرة', 'بدر', 'الحي الأول', '', 'C AG', 'X09'],
+], SHIPPED_BRANCHES)
+if (!areaSheet.ok) throw new Error('areas not parsed')
+const issuesOf = (c: string) => areaSheet.issues.filter((i) => i.code === c).map((i) => i.branches.join('+') || i.text)
+eq(areaSheet.count, 10, 'area lines kept')
+eq(['two-branches', 'unknown-branch', 'shared-code', 'internal', 'duplicate', 'incomplete'].map(issuesOf), [['AL-Siouf BR+AL-Mandara BR'], ['CA-elbasateen DC'], ['AL-Siouf BR+AL-Mandara BR'], ['GI-Project BR'], ['MA-Damietta BR'], ['14: الحي الأول، بدر، القاهرة']], 'area notes')
+eq([issuesOf('no-areas').includes('SH-Zagazig DC'), issuesOf('no-areas').includes('HUB')], [true, false], 'branches without areas; units are not branches')
+eq([parseAreaSheet([HEAD], []).ok, parseBranchSheet([AREA_HEAD]).ok], [false, false], 'the two sheets are not mistaken for each other')
+const linked = linkAreas(SHIPPED_BRANCHES, areaSheet.groups)
+eq([linked.groups.filter((g) => g.branch === 'AL-ABIS BR').length, linked.info.length - SHIPPED_BRANCHES.length], [1, 1], 'DC and BR are one branch; an unknown branch gets an entry')
+const findPlaces = createPlaceIndex(linked.groups)
+const ask = (q: string) => {
+  const a = answer(linked.info, linked.groups, findPlaces, q)
+  return [a.governorate, ...a.found.map((f) => `${f.match} ${f.branch.code}`)]
+}
+for (const [q, want] of [
+  ['الروضه', [null, 'exact SH-Fakous BR', 'exact MA-Damietta BR']],
+  ['الروضة فارسكور', [null, 'exact MA-Damietta BR']],
+  ['الكاشف', [null, 'part MA-Damietta BR']],
+  ['الزقازيق', [null, 'exact SH-Hay El Zohor BR', 'name SH-Zagazig DC']],
+  ['طناش', [null, 'name GI-Tanash BR']],
+  ['سيدي بشر قبلى', [null, 'exact AL-Mandara BR', 'exact AL-Siouf BR']],
+  ['بنايوص', [null, 'guess SH-Hay El Zohor BR']],
+  ['محافظة الشرقية', ['الشرقية', 'exact SH-Hay El Zohor BR', 'exact SH-Fakous BR']],
+  ['فايده كامل', [null, 'exact CA-elbasateen DC']],
+  ['ظظظظظ', [null]],
+] as const) eq(ask(q), want, `ask "${q}"`)
 
 console.log(`${count - failed}/${count} passed`)
 process.exit(failed ? 1 : 0)

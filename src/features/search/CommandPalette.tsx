@@ -8,7 +8,7 @@ import { isLatin, matches } from '@/features/guides/search'
 import type { LocalizedText } from '@/features/guides/types'
 import { useGuideCollection } from '@/features/guides/useGuideCollection'
 import { useLocalized } from '@/features/guides/useLocalized'
-import { CalculatorIcon, MapPinIcon, StoreIcon } from '@/components/icons/GuideIcons'
+import { AreasIcon, CalculatorIcon, MapPinIcon, StoreIcon } from '@/components/icons/GuideIcons'
 import type { AreaInfo, CoverageIndex } from '@/features/coverage/areaSearch.ts'
 import { branchName } from '@/features/coverage/branches.ts'
 import { arabicName, governorateOf } from '@/features/branches/names.ts'
@@ -83,6 +83,9 @@ function Palette({ initialQuery, onClose }: Omit<Props, 'open'>) {
     }
     if (matches(`${t('branches.title')} ${t('branches.searchKeywords')}`, query)) {
       sections.push({ id: 'section-branches', group: 'sections', title: t('branches.title'), meta: t('branches.short'), icon: <StoreIcon className="size-5" />, to: '/branches' })
+    }
+    if (matches(`${t('areas.title')} ${t('areas.searchKeywords')}`, query)) {
+      sections.push({ id: 'section-areas', group: 'sections', title: t('areas.title'), meta: t('areas.short'), icon: <AreasIcon className="size-5" />, to: '/areas' })
     }
     if (matches(`${t('rates.title')} ${t('rates.searchKeywords')}`, query)) {
       sections.push({ id: 'section-rates', group: 'sections', title: t('rates.title'), meta: t('rates.short'), icon: <CalculatorIcon className="size-5" />, to: '/rates' })

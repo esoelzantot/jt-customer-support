@@ -17,6 +17,7 @@ export const router = createBrowserRouter([
       { path: 'rates', lazy: async () => ({ Component: (await import('@/features/rates/RatesPage.tsx')).RatesPage }) },
       { path: 'coverage', lazy: async () => ({ Component: (await import('@/features/coverage/CoveragePage.tsx')).CoveragePage }) },
       { path: 'branches', lazy: async () => ({ Component: (await import('@/features/branches/BranchesPage.tsx')).BranchesPage }) },
+      { path: 'areas', lazy: async () => ({ Component: (await import('@/features/areas/AreasPage.tsx')).AreasPage }) },
       { path: '*', element: <NotFoundPage /> },
     ],
   },

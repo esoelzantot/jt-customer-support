@@ -131,3 +131,15 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* A branch's card growing into its page (features/areas). */
+::view-transition-group(branch) {
+  animation-duration: 0.5s;
+  animation-timing-function: var(--ease-out-expo);
+}
+::view-transition-old(branch),
+::view-transition-new(branch) {
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+}

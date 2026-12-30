@@ -50,6 +50,7 @@ Collections: `ticketCategories`, `financialInquiries`, `newOrderProcedures` (pub
 
 `branches/current` holds the published branches sheet, including the staff contacts shown on `/branches` (public read, admin write).
 Admins can also edit single branches there; those edits write to the same document and are replaced by the next uploaded sheet.
+Its `areas` field holds the "Second segment code" sheet (which branch serves which area), uploaded separately on the same admin page and used by `/areas`; publishing one sheet leaves the other in place.
 This repository is public, so never commit staff contacts: upload the sheet at `/admin/branches` instead.
 
 Deploy rules with `firebase deploy --only firestore:rules`.
