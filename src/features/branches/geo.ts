@@ -12,7 +12,7 @@ const PLACES: Record<string, [number, number]> = {
   'MA-Mit ghamr BR': [30.72, 31.26], 'MA-Senbellawein BR': [30.93, 31.43], 'MA-Damietta BR': [31.42, 31.81],
   'TA-Quweisna BR': [30.56, 31.15], 'TA-Shebeen El-Kom DC': [30.56, 31.01], 'TA-Tanta DC': [30.79, 31.0], 'TA-Sadate BR': [30.37, 30.52], 'TA-Mahallah BR': [30.97, 31.17],
   'CA-Heliopolis BR': [30.091, 31.324], 'CA-New Cairo BR': [30.055, 31.43], 'CA-Tagamoa BR': [29.99, 31.39], 'CA-Nasr city BR': [30.045, 31.37], 'CA- Zakr BR': [30.06, 31.34],
-  'CA-AL Maadi BR': [29.975, 31.28], 'CA-Old cairo BR': [30.01, 31.305], 'CA-Shorouk BR': [30.12, 31.61], 'CA-Badr BR': [30.14, 31.74], 'CA-Salam BR': [30.17, 31.42],
+  'CA-AL Maadi BR': [29.975, 31.28], 'CA-elbasateen DC': [29.99, 31.29], 'CA-Old cairo BR': [30.01, 31.305], 'CA-Shorouk BR': [30.12, 31.61], 'CA-Badr BR': [30.14, 31.74], 'CA-Salam BR': [30.17, 31.42],
   'GI-Qalyup BR': [30.18, 31.205], 'GI-Tokh BR': [30.354, 31.2], 'GI-Obour BR': [30.228, 31.47], 'GI-Shubra Khaymah BR': [30.155, 31.32], 'GI-Benha BR': [30.46, 31.185],
   'CA-Moassa BR': [30.115, 31.25], 'CA-Abaasia BR': [30.065, 31.275], 'CA-Helwan BR': [29.85, 31.335], 'CA-Maasra BR': [29.905, 31.3], 'GI-Mohandessen BR': [30.055, 31.2],
   'CA-Al Zaytoun BR': [30.108, 31.3], 'GI-Imbaba BR': [30.085, 31.21], 'GI-Tanash BR': [30.132, 31.174], 'GI-EL Ayat BR': [29.77, 31.25], 'GI-Haram BR': [29.995, 31.175],

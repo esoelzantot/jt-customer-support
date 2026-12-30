@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { arabicName, governorateOf } from '../branches/names.ts'
 import type { BranchInfo } from '../branches/types.ts'
+import { MapPatch } from './MapPatch.tsx'
 import { whereOf, type Found, type PlaceHit } from './placeSearch.ts'
 
 export type Tile = { branch: BranchInfo; areas: number; cities: number; found?: Found }
@@ -32,11 +33,12 @@ export function BranchWall({ tiles, governorate, active, onOpen }: Props) {
           type="button"
           onClick={() => onOpen(branch.code)}
           style={{ viewTransitionName: active === branch.code ? 'branch' : undefined }}
-          className="flex size-full flex-col items-start rounded-2xl border border-line bg-white p-4 text-start transition-colors hover:border-ink focus-visible:border-ink sm:p-5"
+          className="group relative flex size-full flex-col items-start overflow-hidden rounded-3xl border border-line bg-white p-4 text-start transition-colors hover:border-ink focus-visible:border-ink sm:p-5"
         >
-          <span className="text-xl font-bold sm:text-2xl">{name}</span>
+          <MapPatch code={branch.code} />
+          <span className="relative text-xl font-bold sm:text-2xl">{name}</span>
           {searching ? (
-            <span className="mt-2 block space-y-1 text-ink-700">
+            <span className="relative mt-2 block space-y-1 text-ink-700">
               {found?.match === 'name' && t('areas.sameName')}
               {places.slice(0, 2).map((p, k) => (
                 <span key={k} className="block">
@@ -48,8 +50,8 @@ export function BranchWall({ tiles, governorate, active, onOpen }: Props) {
             </span>
           ) : (
             <>
-              {!governorate && <span className="text-ink-500">{home}</span>}
-              <span className="mt-auto pt-3 text-ink-700">{areas || !cities ? t('areas.count', { count: areas }) : t('areas.onlyCities', { count: cities })}</span>
+              {!governorate && <span className="relative text-ink-500">{home}</span>}
+              <span className="relative mt-auto pt-6 text-ink-700">{areas || !cities ? t('areas.count', { count: areas }) : t('areas.onlyCities', { count: cities })}</span>
             </>
           )}
         </button>
