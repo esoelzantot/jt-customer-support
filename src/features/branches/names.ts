@@ -60,6 +60,7 @@ const NAMES: Record<string, [name: string, governorate: string, also?: string]> 
   'GI-Benha BR': ['بنها', 'القليوبية'],
   'CA-Moassa BR': ['المؤسسة', 'القاهرة'],
   'CA-Abaasia BR': ['العباسية', 'القاهرة'],
+  'CA-elbasateen DC': ['البساتين', 'القاهرة'],
   'CA-Helwan BR': ['حلوان', 'القاهرة'],
   'CA-Maasra BR': ['المعصرة', 'القاهرة'],
   'GI-Mohandessen BR': ['المهندسين', 'الجيزة'],
@@ -85,6 +86,12 @@ const entry = (code: string) => byLoose.get(loose(code))
 export function splitCode(code: string) {
   const m = code.match(/^([A-Za-z]{2})\s*-\s*(.+?)(?:\s+(BR|DC))?$/i)
   return m ? { zone: m[1].toUpperCase(), place: m[2].trim(), type: (m[3]?.toUpperCase() ?? 'BR') as 'BR' | 'DC' } : { zone: '', place: code, type: null }
+}
+
+/** The same branch in two sheets, whatever the spacing, case or BR/DC ending ("AL-ABIS DC" = "AL-ABIS BR"). */
+export function branchKey(code: string) {
+  const { zone, place } = splitCode(code)
+  return loose(`${zone} ${place}`)
 }
 
 export const isNamed = (code: string) => entry(code) !== undefined

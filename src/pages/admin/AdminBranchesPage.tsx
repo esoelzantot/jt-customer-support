@@ -4,6 +4,7 @@ import { Link, useBlocker } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { StoreIcon } from '@/components/icons/GuideIcons'
 import { ConfirmDialog } from '@/features/admin/ConfirmDialog'
+import { AreaSheet } from '@/features/branches/admin/AreaSheet'
 import { BranchDrawer } from '@/features/branches/admin/BranchDrawer'
 import { BranchTable } from '@/features/branches/admin/BranchTable'
 import { openIssues } from '@/features/branches/branchForm.ts'
@@ -183,6 +184,8 @@ export function AdminBranchesPage() {
           </div>
         </section>
       )}
+
+      <AreaSheet />
 
       {list && (
         <section aria-labelledby="branches-list">

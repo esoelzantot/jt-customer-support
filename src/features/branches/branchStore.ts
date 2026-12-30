@@ -3,7 +3,7 @@ import { doc, onSnapshot, runTransaction, serverTimestamp } from 'firebase/fires
 import { db } from '@/lib/firebase'
 import { SHIPPED_BRANCHES } from './shipped.ts'
 import { recordOf, type BranchList, type BranchRecord } from './records.ts'
-import type { BranchInfo, StaffByBranch } from './types.ts'
+import type { AreaGroup, BranchInfo, StaffByBranch } from './types.ts'
 
 /** The whole published sheet is one document, so a visit costs one read. */
 const ref = doc(db, 'branches', 'current')
@@ -13,13 +13,16 @@ export type BranchData = {
   /** null = no sheet published yet, or it couldn't be read. */
   staff: StaffByBranch | null
   sourceFile: string | null
+  /** Which areas each branch serves; null = that sheet isn't published yet. */
+  areas: AreaGroup[] | null
+  areasFile: string | null
   /** Still waiting for Firestore; the shipped addresses are already usable. */
   loading: boolean
   /** Firestore refused the read: the new security rules aren't deployed. */
   denied: boolean
 }
 
-let state: BranchData = { info: SHIPPED_BRANCHES, staff: null, sourceFile: null, loading: true, denied: false }
+let state: BranchData = { info: SHIPPED_BRANCHES, staff: null, sourceFile: null, areas: null, areasFile: null, loading: true, denied: false }
 let stop: (() => void) | null = null
 const listeners = new Set<() => void>()
 
@@ -38,7 +41,7 @@ function start() {
       clearTimeout(patience)
       const d = snap.data()
       try {
-        set(d ? { info: JSON.parse(d.info), staff: JSON.parse(d.staff), sourceFile: d.sourceFile, loading: false, denied: false } : { loading: false, denied: false })
+        set(d ? { info: JSON.parse(d.info), staff: JSON.parse(d.staff), sourceFile: d.sourceFile, areas: d.areas ? JSON.parse(d.areas) : null, areasFile: d.areasFile ?? null, loading: false, denied: false } : { loading: false, denied: false })
       } catch (e) {
         console.error('[branches] the published sheet is unreadable', e)
         set({ loading: false })
@@ -64,10 +67,16 @@ function subscribe(listener: () => void) {
 
 export const useBranches = () => useSyncExternalStore(subscribe, () => state)
 
-/** A transaction, so it fails when offline instead of queueing silently. */
+/** A transaction, so it fails when offline instead of queueing silently. Merged, so the published areas stay. */
 export const publishBranches = (info: BranchInfo[], staff: StaffByBranch, sourceFile: string) =>
   runTransaction(db, async (tx) => {
-    tx.set(ref, { info: JSON.stringify(info), staff: JSON.stringify(staff), sourceFile, count: info.length, updatedAt: serverTimestamp() })
+    tx.set(ref, { info: JSON.stringify(info), staff: JSON.stringify(staff), sourceFile, count: info.length, updatedAt: serverTimestamp() }, { merge: true })
+  })
+
+/** Areas live in the same document as the branches: no extra read, and the security rules already cover it. */
+export const publishAreas = (areas: AreaGroup[], areasFile: string) =>
+  runTransaction(db, async (tx) => {
+    tx.update(ref, { areas: JSON.stringify(areas), areasFile, updatedAt: serverTimestamp() })
   })
 
 /** The branch changed or disappeared since the admin opened it. */
