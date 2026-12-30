@@ -3,7 +3,6 @@ import { linkAreas, parseAreaSheet } from '../src/features/branches/areas.ts'
 import { branchProblems, fromBranchForm, gapsOf, openIssues, toBranchForm } from '../src/features/branches/branchForm.ts'
 import { parseHours } from '../src/features/branches/hours.ts'
 import { isNamed } from '../src/features/branches/names.ts'
-import { mosaic } from '../src/features/areas/mosaic.ts'
 import { answer, createPlaceIndex } from '../src/features/areas/placeSearch.ts'
 import { dropRecord, putRecord, recordOf } from '../src/features/branches/records.ts'
 import { clearWinner, searchBranches } from '../src/features/branches/search.ts'
@@ -125,10 +124,6 @@ for (const [q, want] of [
   ['فايده كامل', [null, 'exact CA-elbasateen DC']],
   ['ظظظظظ', [null]],
 ] as const) eq(ask(q), want, `ask "${q}"`)
-const boxes = mosaic([9, 5, 3, 3, 1, 1, 1], 900, 600, 6)
-eq(boxes.length, 7, 'one box per weight')
-eq(boxes.every((b, i) => b.x >= 0 && b.y >= 0 && b.x + b.width <= 900 && b.y + b.height <= 600 && boxes.every((o, j) => i === j || b.x + b.width <= o.x || o.x + o.width <= b.x || b.y + b.height <= o.y || o.y + o.height <= b.y)), true, 'boxes stay inside and apart')
-eq(Math.round(boxes[0].x + boxes[0].width), 897, 'the heaviest is on the right')
 
 console.log(`${count - failed}/${count} passed`)
 process.exit(failed ? 1 : 0)

@@ -132,7 +132,7 @@
   }
 }
 
-/* A branch's tile growing into its page (features/areas). */
+/* A branch's card growing into its page (features/areas). */
 ::view-transition-group(branch) {
   animation-duration: 0.5s;
   animation-timing-function: var(--ease-out-expo);

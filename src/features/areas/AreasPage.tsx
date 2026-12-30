@@ -4,7 +4,7 @@ import { useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { linkAreas } from '../branches/areas.ts'
 import { useBranches } from '../branches/branchStore.ts'
-import { splitCode } from '../branches/names.ts'
+import { arabicName, governorateOf, splitCode } from '../branches/names.ts'
 import { BranchView } from './BranchView.tsx'
 import { BranchWall, type Tile } from './BranchWall.tsx'
 import { answer, createPlaceIndex } from './placeSearch.ts'
@@ -16,7 +16,7 @@ const read = (url: string) => {
   return { query: p.get('q') ?? '', code: p.get('b') }
 }
 
-/** Every branch as a tile sized by its areas. A search leaves the branches that answer; a tile opens into the branch's own view. */
+/** Every branch on the same card. A search leaves the branches that answer; a card opens into the branch's own view. */
 export function AreasPage() {
   const { t } = useTranslation()
   const { info: published, areas, loading } = useBranches()
@@ -27,7 +27,7 @@ export function AreasPage() {
   const url = params.toString()
   // The URL updates a beat after typing, so the field keeps its own copy.
   const [view, setView] = useState(() => read(url))
-  /** The last branch opened: its tile and its page morph into each other. */
+  /** The last branch opened: its card and its page morph into each other. */
   const [active, setActive] = useState<string | null>(view.code)
   /** Addresses we asked for that may still be on their way, oldest first. */
   const written = useRef<string[]>([url])
@@ -50,7 +50,7 @@ export function AreasPage() {
     setView({ query: q, code: b })
     setParams(next, { replace, preventScrollReset: true })
   }
-  /** Opening and closing a branch: the tile grows into the panel where the browser can do that. */
+  /** Opening and closing a branch: the card grows into the panel where the browser can do that. */
   const morph = (change: () => void) => {
     const run = () => {
       flushSync(change)
@@ -69,13 +69,23 @@ export function AreasPage() {
   const searching = query.trim().length > 1
   const result = useMemo(() => answer(info, groups, find, query), [info, groups, find, query])
   const counts = useMemo(() => {
-    const all = new Map<string, number>()
-    for (const g of groups) if (!searching || !result.governorate || g.governorate === result.governorate) all.set(g.branch, (all.get(g.branch) ?? 0) + Math.max(1, g.areas.length))
+    const all = new Map<string, { areas: number; cities: number }>()
+    for (const g of groups) {
+      if (searching && result.governorate && g.governorate !== result.governorate) continue
+      const { areas, cities } = all.get(g.branch) ?? { areas: 0, cities: 0 }
+      all.set(g.branch, { areas: areas + g.areas.length, cities: cities + 1 })
+    }
     return all
   }, [groups, searching, result])
+  /** By governorate, then by name. */
+  const all = useMemo(() => {
+    const key = (b: (typeof info)[number]) => `${governorateOf(b.code)} ${arabicName(b.code)}`
+    return info.filter((b) => splitCode(b.code).zone).sort((a, b) => key(a).localeCompare(key(b), 'ar'))
+  }, [info])
+  const none = { areas: 0, cities: 0 }
   const tiles: Tile[] = searching
-    ? result.found.slice(0, result.governorate ? undefined : MANY).map((found) => ({ branch: found.branch, count: counts.get(found.branch.code) ?? 0, found }))
-    : info.filter((b) => splitCode(b.code).zone).map((b) => ({ branch: b, count: counts.get(b.code) ?? 0 }))
+    ? result.found.slice(0, result.governorate ? undefined : MANY).map((found) => ({ branch: found.branch, ...(counts.get(found.branch.code) ?? none), found }))
+    : all.map((b) => ({ branch: b, ...(counts.get(b.code) ?? none) }))
 
   if (branch && areas) {
     const places = searching ? (result.found.find((f) => f.branch === branch)?.places ?? []) : []
@@ -104,7 +114,7 @@ export function AreasPage() {
                 : t('areas.servedBy')
 
   return (
-    <div className="mx-auto flex max-w-7xl flex-col px-4 pt-4 pb-6 sm:px-6 lg:min-h-[calc(100dvh-7rem)] xl:min-h-[calc(100dvh-4rem)]">
+    <div className="mx-auto max-w-7xl px-4 pt-4 pb-16 sm:px-6">
       <div className="grid grid-cols-1 items-center gap-x-10 gap-y-4 sm:grid-cols-[auto_minmax(0,1fr)]">
         <h1 className="text-4xl font-bold sm:text-5xl">{t('areas.heading')}</h1>
         <label className="group flex items-center gap-3 rounded-full border border-line bg-white px-5 text-ink-500 shadow-card transition-colors focus-within:border-brand-200 hover:border-brand-200">
@@ -134,7 +144,7 @@ export function AreasPage() {
           )}
         </label>
       </div>
-      <p role="status" className="mt-3 mb-3 text-lg text-ink-700">{note}</p>
+      <p role="status" className="mt-4 mb-4 text-lg text-ink-700">{note}</p>
       {areas && <BranchWall tiles={tiles} governorate={searching ? result.governorate : null} active={active} onOpen={open} />}
     </div>
   )
